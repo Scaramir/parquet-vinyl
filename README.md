@@ -7,10 +7,10 @@
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
-  <a href="#performance">Performance</a> ·
   <a href="#explore-data">Explore data</a> ·
   <a href="#shortcuts">Shortcuts</a> ·
-  <a href="#development">Development</a>
+  <a href="#development">Development</a> ·
+  <a href="#performance">Performance</a>
 </p>
 
 **Parquet-Viewer** (`pv`) reads the rows and columns you need with [Polars](https://pola.rs).
@@ -25,12 +25,13 @@ Source files stay read-only.
 
 From the project root, install Python 3.12, Polars and uv with micromamba.
 The editable install adds the `pv` command and the remaining dependencies.
+Replace `path/to/file.parquet` with the file you want to open.
 
 ```bash
 micromamba create -f environment.yaml
 micromamba activate pv
 uv pip install -e .
-pv
+pv path/to/file.parquet
 ```
 
 <details>
@@ -65,55 +66,6 @@ pv --threads 2 events.parquet  # use fewer Polars workers
 pv --no-restore events.tsv     # leave your saved session untouched
 ```
 
-## Performance
-
-On **three million rows**, the desktop grid showed the first rows and counted
-60,000 category matches in **33.3 ms**. All five column summaries and their
-histograms were ready **167.2 ms** after applying the filter.
-
-| Interaction | Desktop median | Headless median |
-| :--- | ---: | ---: |
-| Apply `category = cat_7` · first results | 33.3 ms | 13.46 ms |
-| Same filter · statistics for 60,000 matches | 167.2 ms | 140.03 ms |
-| Apply `id ≥ 1500000` · first results | 66.55 ms | 19.92 ms |
-| Same filter · statistics for 1,500,000 matches | 199.7 ms | 103.59 ms |
-| Scroll 20 rows within cached data | 47.1 ms | 0.37 ms |
-| Scroll to row 500,000 outside the grid cache | 58.35 ms | 17.14 ms |
-| Scroll to match 40,001 with the category filter active | 66.7 ms | 24.67 ms |
-
-Both filter timings start when the filter is applied. First results include the
-match count and the visible rows. Statistics timings include the delay before
-background work starts. Desktop measurements include the next animation frame
-after each result appears. Headless measurements use a simulated DOM and a
-local JSON pipe. Each scroll is a single movement.
-
-<details>
-<summary><strong>Reproduce the desktop and headless measurements</strong></summary>
-
-Generate the [sample files](scripts/make_sample_data.py) once, then choose a
-[benchmark](scripts/bench_response.py) mode.
-
-```bash
-python scripts/make_sample_data.py
-python scripts/bench_response.py --repeat 10             # native desktop
-python scripts/bench_response.py --headless --repeat 10  # headless, requires Node.js
-```
-
-Keep the desktop window visible. Both modes check the target row, filter
-counts and cache state. The desktop run used WebView2 in single-process mode
-with GPU acceleration disabled. To reproduce that configuration in PowerShell,
-set `$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--single-process --disable-gpu"`
-for the benchmark session. Frame timing excludes physical display latency.
-
-The table reports ten runs after one warm-up on `big.parquet`, a 13.6 MB
-synthetic file with five columns and 100,000 rows per row group. The OS file
-cache stays warm. Results depend on storage, data layout and filter selectivity.
-
-Measured on Windows 11 with an Intel Core i9-9900K, an eight-logical-CPU
-backend budget, Python 3.14.11, Polars 2.2.0 and Node.js 22.22.3.
-
-</details>
-
 ## Explore data
 
 | Task        | What you can do                                                                                                             |
@@ -133,7 +85,8 @@ Across all **two million requests**, edge latency clusters near 24 ms, origin
 latency has a long right tail, and archive latency has two distinct peaks.
 Each curve uses the same time scale and is normalized to its own peak.
 
-### Files and folders
+<details>
+<summary><strong>Files and folders</strong></summary>
 
 | Input                    | How pv reads it                                                                                             |
 | :----------------------- | :---------------------------------------------------------------------------------------------------------- |
@@ -148,7 +101,10 @@ Use matching schemas within a folder. Reopen it to pick up new files.
 > 1,000 rows per sampled file. Numeric identifiers can lose leading zeros.
 > Incompatible values later in the file can cause a parse error.
 
-### Search, filter and export
+</details>
+
+<details>
+<summary><strong>Search, filter and export</strong></summary>
 
 Search uses literal, case-insensitive text. Row search follows the filtered
 sort order and counts each matching row once, even if several cells match.
@@ -169,6 +125,8 @@ filter leaves the previous view intact.
 
 **Parquet** is the default export format and preserves nested types. CSV requires
 flat data. Both include all columns in source order and protect existing files.
+
+</details>
 
 ### Reading statistics
 
@@ -306,5 +264,48 @@ temporary data and hard links. On Windows it applies an 896 MiB process
 commit limit while testing a 2 GiB decoded file and a 1 GiB folder.
 It exercises late windows, aggregates, profiling, search, filtering and export.
 The limit does not cover the webview or guarantee that arbitrary sorts fit.
+
+</details>
+
+## Performance
+
+Measured in the desktop app on a Parquet file with **three million rows**.
+
+| Interaction | Median |
+| :--- | ---: |
+| Filter and show the first matches | 33.3 ms |
+| Filter and finish all five column summaries | 167.2 ms |
+| Scroll to row 500,000 | 58.4 ms |
+
+Both filter timings start when the category filter is applied and cover
+60,000 matching rows. The first includes counting matches and displaying
+visible rows. The second includes background statistics and histograms.
+
+<details>
+<summary><strong>Reproduce the desktop and headless measurements</strong></summary>
+
+Generate the [sample files](scripts/make_sample_data.py) once, then choose a
+[benchmark](scripts/bench_response.py) mode.
+
+```bash
+python scripts/make_sample_data.py
+python scripts/bench_response.py --repeat 10             # native desktop
+python scripts/bench_response.py --headless --repeat 10  # headless, requires Node.js
+```
+
+Keep the desktop window visible. Both modes check the target row, filter
+counts and cache state. The desktop run used WebView2 in single-process mode
+with GPU acceleration disabled. To reproduce that configuration in PowerShell,
+set `$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--single-process --disable-gpu"`
+for the benchmark session. Desktop timings include the next animation frame
+after the result appears. Headless measurements use a simulated DOM and a
+local JSON pipe.
+
+The table reports medians from ten desktop runs after one warm-up on `big.parquet`, a 13.6 MB
+synthetic file with five columns and 100,000 rows per row group. The OS file
+cache stays warm. Results depend on storage, data layout and filter selectivity.
+
+Measured on Windows 11 with an Intel Core i9-9900K, an eight-logical-CPU
+backend budget, Python 3.14.11, Polars 2.2.0 and Node.js 22.22.3.
 
 </details>
