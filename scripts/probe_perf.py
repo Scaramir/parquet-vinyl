@@ -13,6 +13,8 @@ import sys
 import time
 from pathlib import Path
 
+from pv import APP_NAME
+
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -26,7 +28,7 @@ AXIS = sys.argv[2] if len(sys.argv) > 2 else "v"
 path = ROOT / "demo_data" / ("wide.parquet" if WHICH == "wide" else "small.parquet")
 backend = Backend([str(path)], restore=False)
 window = webview.create_window(
-    "pv — Parquet preview", url=str(STATIC_DIR / "index.html"), js_api=backend,
+    APP_NAME, url=str(STATIC_DIR / "index.html"), js_api=backend,
     width=1280, height=800, easy_drag=False, text_select=True,
     background_color="#16161e",
 )

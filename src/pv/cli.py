@@ -7,15 +7,15 @@ import os
 import sys
 from pathlib import Path
 
+from . import APP_NAME, __version__
 from .formats import SUPPORTED
-
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="pv",
         description=(
-            "Fast, memory-friendly tabular file previewer "
+            f"{APP_NAME} (pv) opens Parquet and delimited files "
             "(Polars lazy streaming + pywebview)."
         ),
     )
@@ -34,7 +34,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--version",
         action="version",
-        version="pv (parquet-preview) — see README for details",
+        version=f"{APP_NAME} (pv) {__version__}",
     )
     args = parser.parse_args(argv)
 
@@ -53,7 +53,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(f"pv: ignoring {raw} (expected a folder or Parquet, CSV, TSV or PSV file)", file=sys.stderr)
 
-    from .app import ParquetPreviewApp
+    from .app import ParquetViewerApp
 
-    ParquetPreviewApp(paths, restore=not args.no_restore).run()
+    ParquetViewerApp(paths, restore=not args.no_restore).run()
     return 0

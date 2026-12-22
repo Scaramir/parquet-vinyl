@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="344" height="48" viewBox="0 0 344 48">
+  <title>Parquet-Viewer</title>
+  <style>
+    text { fill: #1f2328; font: 600 32px "Segoe UI", Arial, sans-serif; }
+    @media (prefers-color-scheme: dark) { text { fill: #f0f6fc; } }
+  </style>
+  <g transform="translate(2 4) scale(.55556)">
+  <rect x="1" y="1" width="146" height="70" rx="17" fill="#16161e" stroke="#394061"/>
+  <g fill="none" stroke="#74a1ff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M20 55V24m0 11a11 11 0 1 0 22 0 11 11 0 1 0-22 0M50 24l10 22 10-22"/>
+  </g>
+  <g stroke="#49dfd8" stroke-width="5" stroke-linecap="round">
+    <path d="M87 46v-4m8 4V32m8 14V19m8 27V25m8 21V36m8 10v-6"/>
+  </g>
+  </g>
+  <text x="98" y="34" textLength="242" lengthAdjust="spacingAndGlyphs">Parquet-Viewer</text>
+</svg>

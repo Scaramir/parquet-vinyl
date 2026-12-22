@@ -10,7 +10,9 @@ import ctypes
 import time
 from ctypes import wintypes
 
-TITLE = "pv — Parquet preview"
+from pv import APP_NAME
+
+TITLE = APP_NAME
 
 user32 = ctypes.windll.user32
 kernel32 = ctypes.windll.kernel32

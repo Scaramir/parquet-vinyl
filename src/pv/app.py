@@ -24,7 +24,7 @@ import polars as pl
 import webview
 from webview.dom import DOMEventHandler
 
-from . import __version__
+from . import APP_NAME, __version__
 from .distribution import comparison_scale
 from .engine import ParquetSource, SortSpec
 from .formats import SUPPORTED
@@ -386,7 +386,7 @@ class Backend:
         return {"ok": True, "paths": list(result or [])}
 
 
-class ParquetPreviewApp:
+class ParquetViewerApp:
     """Creates the native window, wires drag & drop and runs the event loop."""
 
     def __init__(
@@ -398,7 +398,7 @@ class ParquetPreviewApp:
     def run(self) -> None:
         index = STATIC_DIR / "index.html"
         self.window = webview.create_window(
-            "pv — Data preview",
+            APP_NAME,
             url=str(index),
             js_api=self.backend,
             width=1280,

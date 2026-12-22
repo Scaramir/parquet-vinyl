@@ -1,6 +1,6 @@
 "use strict";
 
-/* pv — Parquet previewer frontend.
+/* Parquet-Viewer frontend.
  *
  * The UI owns all presentation state: tabs, sort order, column order and a
  * cache of row *windows* fetched on demand from the Python/Polars backend.

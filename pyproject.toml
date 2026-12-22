@@ -1,7 +1,7 @@
 [project]
-name = "parquet-preview"
+name = "Parquet-Viewer"
 version = "0.1.0"
-description = "Fast, memory-friendly Parquet file previewer using Polars lazy streaming + pywebview"
+description = "Fast, memory-friendly Parquet and delimited file viewer using Polars lazy streaming + pywebview"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"

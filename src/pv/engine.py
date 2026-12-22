@@ -1,4 +1,4 @@
-"""Polars-backed, lazy and streaming data source for Parquet previews.
+"""Polars-backed, lazy and streaming data source for Parquet and delimited files.
 
 Every read goes through Polars' lazy API executed with the *streaming*
 engine, so large files are processed in bounded batches instead of being

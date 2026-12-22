@@ -24,6 +24,8 @@ import threading
 import time
 from pathlib import Path
 
+from pv import APP_NAME
+
 ROOT = Path(__file__).resolve().parent.parent
 SHOTS = ROOT / ".shots"
 SESSION_FILE = ROOT / "demo_data" / "_probe_session.json"
@@ -124,7 +126,7 @@ def main() -> int:
 
     backend = Backend()  # restore enabled (default)
     window = webview.create_window(
-        "pv — Parquet preview",
+        APP_NAME,
         url=str(STATIC_DIR / "index.html"),
         js_api=backend,
         width=1280,

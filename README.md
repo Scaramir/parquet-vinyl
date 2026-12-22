@@ -1,64 +1,52 @@
-# pv — Parquet and delimited file viewer
+<h1 align="center"><img src="docs/title.svg" width="344" height="48" alt="Parquet-Viewer"></h1>
 
-A lightweight Python desktop viewer for inspecting large Parquet, CSV, TSV and PSV files and
-folders without loading the entire dataset into memory.
+<p align="center">
+  Inspect large files, compare distributions and export matching rows from a lightweight desktop app.<br>
+  <strong>Parquet · CSV · TSV · PSV</strong>
+</p>
 
-- **Backend:** [Polars](https://pola.rs) lazy API with the **streaming engine** -
-  files are scanned lazily and row data is fetched in bounded windows, never in full.
-- **Frontend:** [pywebview](https://pywebview.flowrl.com) native window with a
-  modern HTML/JS UI (dark and light themes), a **virtualised grid** and a
-  window cache with **prefetching**.
-- **CPU budget** — the launcher uses half the available logical CPUs, rounded
-  down with a minimum of one. Windows and Linux use process affinity before
-  starting workers. On systems without affinity support only Polars is capped.
-  A lower `--threads` value reduces the Polars worker pool further.
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#performance">Performance</a> ·
+  <a href="#explore-data">Explore data</a> ·
+  <a href="#shortcuts">Shortcuts</a> ·
+  <a href="#development">Development</a>
+</p>
 
-## Features
+**Parquet-Viewer** (`pv`) reads the rows and columns you need with [Polars](https://pola.rs).
+The grid displays data first, then fills in statistics and histograms as you browse.
+Source files stay read-only.
 
-- **On-demand loading** - only rows near the viewport are fetched; neighbouring
-  windows are prefetched so scrolling stays smooth.
-- **Tabs** - drag & drop files anywhere into the window (native OS drag & drop
-  with full file paths), or `Ctrl+O`; close with `x`, middle-click or `Ctrl+W`.
-- **Virtualised grid** - only visible rows are rendered; a sticky `#` column
-  shows absolute row indices.
-- **Sorting** - click a header (asc → desc → off), `Shift+click` adds a
-  secondary sort column.
-- **Column tools** - drag headers to reorder, drag the right edge to resize.
-- **Column projection** - only on-screen columns (plus a prefetch margin) are
-  fetched per window, so wide files stay fast.
-- **Schema** — search names and types, inspect nested fields, copy JSON or save
-  a standalone HTML report. Numeric fields offer density and violin plots.
-- **Folders** — open matching shards together as one dataset.
-- **Filters** — combine nested groups with AND, OR, XOR, exactly one and NOT.
-- **Find** — jump between matching rows in the current view.
-- **Export** — stream the full filtered view to Parquet or CSV.
-- **Appearance** — follow the system light/dark setting or choose a theme and one of seven highlight colors.
-- **Column stats** — missing counts and percentages, min, max, mean and median (≈ marks a streaming estimate).
-- **Go to row** (`Ctrl+G`), configurable rows-per-window (256 … 16384).
-- **Bounded memory** - LRU cache of a few windows per tab; inactive tabs hold
-  only their cached windows.
+![Parquet-Viewer showing two million synthetic requests with latency histograms and missing payload values](docs/requests.png)
 
-## Install
+*Two million synthetic requests. The grid previews the first 8,192 rows for column statistics.*
 
-From the project root, use micromamba to install Python 3.12, Polars and uv
-from conda-forge. Then install the viewer and its remaining dependencies.
+## Quick start
+
+From the project root, install Python 3.12, Polars and uv with micromamba.
+The editable install adds the `pv` command and the remaining dependencies.
 
 ```bash
 micromamba create -f environment.yaml
 micromamba activate pv
 uv pip install -e .
+pv
 ```
 
-Any PEP 518 installer works too (`pip install -e .`).
+<details>
+<summary><strong>Linux setup</strong> · GTK and WebKitGTK</summary>
 
-### Linux
-
-The app is platform-agnostic, but pywebview renders through **WebKitGTK** on
-Linux, which is a *system* dependency (not installable via pip into a plain
-venv):
+[pywebview](https://pywebview.flowrl.com) needs GTK bindings and WebKitGTK
+on Linux. To keep them in the active environment, run
 
 ```bash
-# Debian/Ubuntu
+micromamba install -c conda-forge pygobject gtk3 webkit2gtk
+```
+
+For Python environments that can use system packages, choose the command for your distribution.
+
+```bash
+# Debian / Ubuntu
 sudo apt install python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1
 # Fedora
 sudo dnf install python3-gobject gtk3 webkit2gtk4.1
@@ -66,271 +54,253 @@ sudo dnf install python3-gobject gtk3 webkit2gtk4.1
 sudo pacman -S python-gobject gtk3 webkit2gtk
 ```
 
-Or keep everything inside the micromamba env (no system packages needed):
+</details>
+
+Drop files into the window or pass paths at launch. Each path opens in its own tab.
 
 ```bash
-micromamba create -n pv python=3.12 uv pygobject gtk3 webkit2gtk -c conda-forge
-micromamba activate pv
-uv pip install -e .
+pv events.parquet labels.csv   # compare files in separate tabs
+pv ./shards                    # read a folder as one dataset
+pv --threads 2 events.parquet  # use fewer Polars workers
+pv --no-restore events.tsv     # leave your saved session untouched
 ```
 
-Platform notes:
+## Performance
+Respond times for a small synthetic dataset:  
 
-- **Drag & drop** works on the GTK backend too: file managers put `file://`
-  URIs on the drag and pywebview converts them to full paths before handing
-  them to the JS drop handler (same shared bridge path as WebView2).
-- `scripts/{screenshot,visual_check,probe_chunk}.py` are Windows-only
-  (screen capture / psapi); `gui_check.py` and `bench.py` run everywhere.
-- WebKitGTK supports everything the UI uses (flex, sticky columns,
-  `-webkit-` scrollbars); fonts fall back to the system sans-serif.
+On **three million rows**, the desktop grid showed the category filter results
+in **27.8 ms** and scrolled to row 500,000 in **34.3 ms** (median of ten runs).
 
-## Usage
+| Interaction | Desktop median | Headless median |
+| :--- | ---: | ---: |
+| Apply `category = cat_7` · 60,000 matches | 27.8 ms | 13.5 ms |
+| Apply `id ≥ 1500000` · 1,500,000 matches | 35.6 ms | 19.1 ms |
+| Scroll 20 rows within cached data | 20.2 ms | 0.34 ms |
+| Scroll to row 500,000 outside the grid cache | 34.3 ms | 15.7 ms |
+| Scroll to match 40,001 with the category filter active | 41.9 ms | 23.5 ms |
+
+Desktop timing starts when the grid applies a filter or changes its scroll
+position and includes the next animation frame after the viewport fills.
+Filtering includes counting matches. Headless timing ends at populated HTML
+using a simulated DOM and a local JSON pipe. Each scroll is a single movement.
+
+<details>
+<summary><strong>Reproduce the desktop and headless measurements</strong></summary>
+
+Generate the [sample files](scripts/make_sample_data.py) once, then choose a
+[benchmark](scripts/bench_response.py) mode.
 
 ```bash
-pv                             # restore the previous session
-pv data.parquet results.csv   # open files in tabs
-pv --threads 2 data.parquet    # use fewer Polars threads
-pv path/to/shards              # open a folder as one tab
-python -m pv data.parquet      # same thing
+python scripts/make_sample_data.py
+python scripts/bench_response.py --repeat 10             # native desktop
+python scripts/bench_response.py --headless --repeat 10  # headless, requires Node.js
 ```
 
-### Shortcuts
+Keep the desktop window visible. Both modes check the target row, filter
+counts and cache state. The desktop run used WebView2 in single-process mode
+with GPU acceleration disabled. To reproduce that configuration in PowerShell,
+set `$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--single-process --disable-gpu"`
+for the benchmark session. Frame timing excludes physical display latency.
 
-| Keys                          | Action                                  |
-| ----------------------------- | --------------------------------------- |
-| `Ctrl+O`                      | Open file dialog                        |
-| `Ctrl+F`                      | Focus row search                        |
-| `Ctrl+Shift+F`                | Search values across all scalar columns |
-| `Ctrl+Alt+F`                  | Find column names                       |
-| `Enter` / `Shift+Enter`       | Next / previous matching row            |
-| `Ctrl+G`                      | Go to row                               |
-| `Ctrl+W`                      | Close current tab                       |
-| Click header                  | Sort asc → desc → off                   |
-| `Shift+click` header          | Add/toggle secondary sort               |
-| Drag header                   | Reorder column                          |
-| Drag header right edge (grip) | Resize column                           |
-| Double-click cell             | Inspect and copy the full cached value  |
-| Double-click column grip      | Fit column to visible data              |
+The table reports ten runs after one warm-up on `big.parquet`, a 13.6 MB
+synthetic file with five columns and 100,000 rows per row group. The OS file
+cache stays warm. Results depend on storage, data layout and filter selectivity.
 
-## Inspecting data
+Measured on Windows 11 with an Intel Core i9-9900K, an eight-logical-CPU
+backend budget, Python 3.14.11, Polars 2.2.0 and Node.js 22.22.3.
 
-Double-click a cell to inspect the full cached value, then choose **Copy value**.
+</details>
+
+## Explore data
+
+| Task        | What you can do                                                                                                             |
+| :---------- | :-------------------------------------------------------------------------------------------------------------------------- |
+| **Inspect** | Double-click a cell to inspect and copy its full cached value. Search nested schema fields by name or type.                 |
+| **Profile** | Check missing values, min, max, mean and median. Click a histogram to open a density or violin plot.                        |
+| **Compare** | Select multiple numeric fields in Schema to compare their distributions on a shared axis.                                   |
+| **Find**    | Jump between matching rows or column names. Match totals load in the background.                                            |
+| **Filter**  | Combine conditions and nested groups with AND, OR, XOR, Exactly one and NOT.                                                |
+| **Export**  | Stream matching rows in the current sort order to Parquet or CSV. Copy the schema as JSON or save a standalone HTML report. |
+
+### Compare distributions
+
+![Overlaid density curves for edge, origin and archive latency in milliseconds](docs/density.png)
+
+Across all **two million requests**, edge latency clusters near 24 ms, origin
+latency has a long right tail, and archive latency has two distinct peaks.
+Each curve uses the same time scale and is normalized to its own peak.
+
+### Files and folders
+
+| Input                    | How pv reads it                                                                                             |
+| :----------------------- | :---------------------------------------------------------------------------------------------------------- |
+| `.parquet` · `.pq`       | Uses the file schema and reads selected columns on demand.                                                  |
+| `.csv`                   | Detects a comma, semicolon, tab or pipe from the header.                                                    |
+| `.tsv` · `.tab` · `.psv` | Uses tabs for TSV and TAB, pipes for PSV.                                                                   |
+| Folder                   | Reads immediate files in filename order. Parquet takes priority. A text-only folder must use one delimiter. |
+
+Use matching schemas within a folder. Reopen it to pick up new files.
+
+> **Text files** require UTF-8 and a header. Polars infers types from up to
+> 1,000 rows per sampled file. Numeric identifiers can lose leading zeros.
+> Incompatible values later in the file can cause a parse error.
+
+### Search, filter and export
+
+Search uses literal, case-insensitive text. Row search follows the filtered
+sort order and counts each matching row once, even if several cells match.
+All-column search includes off-screen scalar fields and skips nested and binary
+values. Column-name search covers every field in display order and keeps your
+row position.
+
+For example, to keep scores of at least 50 while excluding two countries,
+combine a threshold with a negated group.
+
+```text
+score ≥ 50 AND NOT (country equals DE OR country equals AT)
+```
+
+**XOR** matches an odd number of true conditions. **Exactly one** matches
+only one. Unknown comparisons stay unknown under NOT and XOR. A rejected
+filter leaves the previous view intact.
+
+**Parquet** is the default export format and preserves nested types. CSV requires
+flat data. Both include all columns in source order and protect existing files.
+
+### Reading statistics
+
+**Missing** includes nulls and floating-point NaNs. Hover for separate counts.
+Use *is null* for strict null checks. Empty strings, the text `"NaN"` and
+infinities count as present. Numeric summaries and plots exclude non-finite values.
+
+For sources over one million rows or 256 MiB, the initial summary covers the
+**first 8,192 matching rows** in source order. Ordered data can skew this
+preview. **Full stats** includes all matching rows. The summary median is exact
+through 100,000 rows. **≈** marks an estimate.
+
+<details>
+<summary><strong>Histograms, density curves and violin plots</strong></summary>
+
+Histograms use 16 bins across the finite range. A constant column has one
+centered bar. Density and violin views share a smoothed distribution, so
+switching styles reuses the result. Smoothing can conceal discrete spikes.
+
+Compare columns with compatible units. Curves share an axis and each peak
+has the same height. Peak height cannot tell you which column has more rows.
+Hover or focus a legend entry to emphasize one series.
+
+- **Full column** is the default. Above 65,536 matching rows, two streaming
+  passes compute the range and counts, then fill 2,048 equal-width bins.
+  Quartiles marked ≈ use interpolation within bins.
+- **Sample 65,536** uses a fixed random seed and the same row positions for
+  each series. It still scans the source and can miss rare values.
+- At or below 65,536 matching rows, both modes use every matching row.
+
+</details>
+
+<details>
+<summary><strong>Cell values and schema reports</strong></summary>
+
 Lists and structs display as JSON, binary values as Base64, nulls as `∅` and
-empty strings as `""`. The inspector uses the existing window without a new scan.
-Integers outside JavaScript’s safe range travel as decimal strings. Top-level
-timestamps and times retain nanosecond precision. Parquet exports retain the
-source types.
+empty strings as `""`. Large integers cross the bridge as decimal strings.
+Top-level times and timestamps retain nanoseconds. Nested temporal values may
+have only microsecond precision.
 
-Numeric columns have a 16-bin histogram. Click it to open a density or
-violin plot. The bars cover the finite range,
-including the maximum in the last bin. A constant column has one centered bar.
-Nulls, NaN and infinities are excluded from numeric calculations.
+Schema inspection uses cached Polars metadata. It describes the logical schema
+in source order, without checking every shard or listing physical encodings.
+JSON and standalone HTML reports include all fields regardless of the search.
+They omit row values, plots and filters.
 
-After visible rows load, the grid requests statistics for up to eight visible
-columns at a time. Scrolling sideways loads new columns. Each tab reuses the
-results until you change its filters or switch from preview to full statistics.
+</details>
 
-Column summaries count nulls and floating-point NaNs as missing. Hover for
-separate counts. Empty strings, the text `"NaN"` and infinities count as
-present. Row counts reflect the active filter.
+## Shortcuts
 
-## Schema and distributions
+| Keys or gesture                 | Action                                                                  |
+| :------------------------------ | :---------------------------------------------------------------------- |
+| `Ctrl+O` · `Ctrl+W`             | Open a file · Close the current tab                                     |
+| `Ctrl+G`                        | Jump to a row                                                           |
+| `Ctrl+F`                        | Focus row search                                                        |
+| `Ctrl+Shift+F`                  | Search across all scalar columns                                        |
+| `Ctrl+Alt+F`                    | Search column names                                                     |
+| `Enter` · `Shift+Enter` · `Esc` | Next match · Previous match · Clear search                              |
+| Click a header · `Shift+click`  | Cycle through ascending, descending and unsorted · Add a secondary sort |
+| Drag a header · Drag its edge   | Reorder · Resize                                                        |
+| Double-click a header edge      | Fit the column to visible values                                        |
+| Double-click a cell             | Inspect and copy its value                                              |
 
-Schema search matches column names, nested field names and types. Each field
-includes its complete Polars type and nested structure. **Show in grid** jumps
-to the parent column without changing the row position. Schema inspection
-uses cached metadata and requires no row scan.
-The schema is the logical view Polars exposes for the tab, in source order.
-It does not describe physical encodings or verify every shard independently.
+**Appearance.** The theme follows the system by default. Click the sun or moon
+to switch manually. Hold it for half a second, right-click, or press `↓` while
+focused to choose one of seven highlight colors or restore automatic switching.
 
-**Copy JSON** copies the entire schema, including the field tree. **Save & open
-HTML…** writes a standalone, script-free report and opens it in your default
-browser. Both include all fields regardless of the search and omit data values,
-plots and filters.
+**Sessions.** pv remembers tabs, filters, sorting, column order and widths,
+page size, selected fields, plot style and sampling mode. Missing files stay
+available for retry. Plots run on request.
 
-To compare columns, check two or more numeric fields and click **Compare**.
-Selections survive searches within the schema. Density curves overlay on one
-numeric axis. Violins stack on that same scale, with a dot at the median.
-Hover or focus a legend entry to emphasize its curve. Each series has the
-same peak height, so compare shapes and positions, not absolute counts.
-Use columns with compatible units. Sample mode uses the same row positions
-for each series, then excludes missing and non-finite values per column.
+<details>
+<summary><strong>Session storage and privacy</strong></summary>
 
-For a single numeric column, click **Plot distribution**. Switch between **Density**
-and **Violin** without rerunning the query. The two views show the same
-smoothed relative frequency. The thick line spans Q1 to Q3, and the dashed
-line marks the median. These plots help distinguish a single peak from
-multiple clusters or a long tail. Smoothing can conceal discrete spikes.
+Session JSON stores file paths and filter values in plain text. It contains
+no cached rows or computed profiles. Override its location with `PV_SESSION_FILE`
+or use `pv --no-restore` to leave the saved session untouched.
 
-- **Full column** is the default. Above 65,536 matching rows it streams two
-  passes over the numeric column and any filter inputs. The first finds the
-  range and counts. The second groups every finite value into 2,048 equal-width
-  bins. Counts and endpoints are exact. Quartiles marked ≈ are estimated by
-  interpolation within bins. The UI receives only the summary and curve.
-- **Sample 65,536** uses a fixed random seed to choose row positions across
-  the filtered view in a single pass. It can miss rare values and still reads
-  across the source. It may be slower than full mode on local files.
-- At or below 65,536 rows both approaches use all matching rows. Nulls, NaN
-  and infinities are counted separately and excluded from the distribution.
-  Constant or empty inputs show a message instead of a misleading curve.
+| System  | Default path                                                      |
+| :------ | :---------------------------------------------------------------- |
+| Windows | `%APPDATA%/pv/session.json`                                       |
+| Linux   | `~/.config/pv/session.json` or `$XDG_CONFIG_HOME/pv/session.json` |
+| macOS   | `~/Library/Application Support/pv/session.json`                   |
 
-## Column projection & prefetching
+</details>
 
-The grid requests visible columns plus a margin on both sides. It indexes
-column widths in display order so a jump across thousands of columns goes
-directly to the new range. Cached pages can be reused while scrolling back.
-Sort keys can be outside the displayed range.
+## Resource limits
 
-## Folders, filters and search
-
-Parquet inputs use `.parquet` or `.pq`. Delimited inputs require UTF-8 and a
-header row. CSV delimiter detection checks the header for commas, semicolons,
-tabs and pipes. Use `.tsv` or `.tab` for tabs and `.psv` for pipes.
-
-Polars infers text-file column types from up to 1,000 rows per sampled file.
-Numeric identifiers can lose leading zeros, and incompatible values later in
-the file can cause a parse error. Counting rows requires reading the file.
-Deep jumps can take longer than in Parquet.
-
-Folders scan immediate files in filename order. If Parquet files are present,
-only those files are included. Otherwise, delimited files must share a
-separator. Use matching schemas and reopen the folder to refresh its file list.
-
-Filters combine conditions and nested groups. **All (AND)**
-requires every condition, **Any (OR)** requires at least one, and **XOR**
-requires an odd number. **Exactly one** excludes rows with three or more hits.
-For two conditions, XOR and Exactly one give the same result.
-
-Toggle **NOT** on a single condition or an entire group. For example, use
-`score ≥ 50 AND NOT (country equals DE OR country equals AT)`. Negating AND,
-OR or XOR gives NAND, NOR or XNOR. An unknown comparison stays unknown under
-NOT and XOR. Use **is missing** for nulls and NaNs, or **is present** for their
-complement. **Is null** and **is not null** keep their strict null semantics.
-The expression preview requires no data scan. A rejected filter leaves the previous view intact.
-
-**Ctrl+F** focuses row search. Select a column to limit the search or press
-**Ctrl+Shift+F** to search all scalar columns, including those off screen.
-The grid jumps to the first matching cell on each matching row in the
-filtered and sorted view. The counter shows your position among matching
-rows, counting each row once even when several cells match. Totals load
-in the background after the first hit. Value search skips nested and binary data.
-
-**Ctrl+Alt+F** or **Column names** searches headers in display order, including
-nested and binary columns, without scanning row values. It highlights the
-column and preserves the vertical scroll position. Both modes use literal,
-case-insensitive text. Enter and Shift+Enter move forward and backward with
-wraparound. Esc clears the search.
-
-## Export
-
-Exports stream all matching rows in the current sort order, with all columns
-in source order. Parquet is the default and preserves nested values. CSV
-requires flat data. Exports never overwrite existing files.
-
-## Large datasets
-
-Summary statistics share one streaming scan per requested column batch.
-**Median** is exact for up to 100,000 rows in the summary. Larger summaries
-show **Median ≈** using Polars’ streaming approximate 50th percentile. For sources over one million rows
-or 256 MiB on disk, summaries initially cover the **first 8,192 matching rows**
-in source order, or all matches if fewer. The **First 8,192** label indicates
-a preview, which can be biased for ordered data. **Full stats** covers all
-matching rows for statistics and histograms, including columns loaded later.
-Filtered and sorted views
-avoid speculative reads. Global sorts can require substantial memory and
-temporary disk space. Deep filtered jumps may rescan earlier rows.
-
-Run `python scripts/probe_streaming.py` for a repeatable, temporary stress test.
-On Windows it enforces an 896 MiB process commit limit. It scans a compressed
-2 GiB decoded dataset and a 1 GiB folder made from hard links to one 16 MiB
-shard. The temporary filesystem must support hard links. This exercises
-late windows, aggregates, full-column profiling, search, filtering and export. It does not bound
-arbitrary row widths, WebView memory or global sorts.
-
-## Appearance
-
-By default, the viewer follows system light/dark changes while open. Click
-the sun or moon to switch to a manual theme. Hold the button for half a
-second, right-click it, or focus it and press Down to open **Appearance**.
-Check **Use system theme** to return to automatic switching.
-
-Choose blue, teal, green, amber, coral, rose or violet.
-Each highlight has matching light and dark variants. The theme preference
-and highlight color are saved together.
-With `--no-restore`, changes apply only to the current run.
-
-## Session persistence
-
-The set of open tabs is remembered across launches:
-`%APPDATA%/pv/session.json` (Windows), `~/.config/pv/session.json` (Linux),
-`~/Library/Application Support/pv/` (macOS); override with `PV_SESSION_FILE`.
-Reopening `pv` restores the active tab and page size. Each tab remembers its
-applied filter tree, sort keys, column order and widths, selected schema field,
-comparison columns, plot style and full or sampled coverage. The viewer maps
-columns by name and skips missing plot and layout fields. A filter that can
-no longer run produces a warning and the tab opens unfiltered.
-
-The local session JSON includes filter values in plain text. It contains no
-cached rows or computed profiles. Plots run only when requested. Only the
-active tab loads its grid and starts row requests. Files passed on the command line take focus while saved
-tabs remain available. A tab whose file has disappeared **stays
-in the session**: it shows a *File not found* placeholder with **Retry** and
-**Remove tab** (Retry revives the tab in place once the file is back), and
-activating it shows a notification toast. `pv --no-restore` starts clean and
-never overwrites the saved session.
-
-## Architecture
-
-```python
-src/pv/
-  __init__.py     caps POLARS_MAX_THREADS (must run before `import polars`)
-  engine.py       ParquetSource: scan_parquet or scan_csv,
-                  row_count via streaming len, fetch_window(offset, length, sort)
-                  via lazy slice/sort + collect(engine="streaming"),
-                  JSON-safe value conversion
-  app.py          pywebview window + Backend js_api (register_file, count_rows,
-                  fetch_window, open_file_dialog, ...); native drop handler
-                  (window.dom drop event → pywebviewFullPath)
-  static/         the web UI: virtualised grid, window cache + prefetching,
-                  tabs, sorting, column drag/resize, theme
-  cli.py          `pv` entry point
-```
-
-Notes on the bridge and engine:
-
-- pywebview runs **each JS API call on its own worker thread**, so slow
-  operations (counting rows on huge files) never block the UI.
-- Python exceptions only reach JS as the exception *type* (pywebview strips
-  messages), so every API method returns a `{"ok": ..., "error": ...}` envelope.
-- Row windows are page-aligned (default 1024 rows); the UI keeps a small LRU
-  cache and prefetches `max(page, 2 screens)` ahead of the viewport.
-- Chromium caps element heights at ~33.5M px, so continuous scrolling is
-  limited to `CAP_ROWS = 1_000_000` rows per window; larger files get a
-  "next chunk" button and `Ctrl+G` re-bases the scroll window.
-- Prefer unsorted browsing for very large datasets.
+- **CPU.** The launcher budgets half the available logical CPUs, rounded down
+  to at least one. Windows and Linux use process affinity. On systems without
+  affinity support, only Polars workers are capped.
+- **Memory.** The virtualized grid caches a few windows per tab. Unsorted
+  browsing can work with files larger than RAM. Global sorts may need
+  substantial memory and temporary disk space. Deep filtered jumps can rescan
+  earlier rows.
+- **Row indices.** The grid scrolls in chunks of one million rows. Use
+  `Ctrl+G` to jump across chunks. Counts and search positions depend on the
+  installed Polars index type, usually UInt32.
 
 ## Development
 
+<details>
+<summary><strong>Project structure and test commands</strong></summary>
+
+[The engine](src/pv/engine.py) builds lazy scans and fetches row windows.
+[The bridge](src/pv/app.py) connects native dialogs and Python workers to
+[the grid](src/pv/static/app.js). The frontend uses plain JavaScript and CSS
+with no build step. See [AGENTS.md](AGENTS.md) for the full project map.
+
 ```bash
-uv pip install -e . pytest pillow     # or: uv sync (dependency-groups)
-pytest                                # engine + bridge tests
-node tests/grid.cjs                   # grid and inspector checks with a simulated DOM
-node tests/search_controls.cjs        # search and filter controls
-python scripts/probe_streaming.py     # constrained memory test on Windows
-python scripts/make_sample_data.py    # demo_data/{small,wide,big}.parquet
-python scripts/bench.py demo_data/big.parquet   # on-demand fetch timings
-python scripts/gui_check.py           # automated end-to-end UI check (13 steps)
-python scripts/probe_chunk.py         # 1M-row window cap, next-chunk, memory bounds
-python scripts/visual_check.py        # drive the UI and capture .shots/*.png
-python scripts/screenshot.py .shots/pv.png      # capture the running window
+micromamba activate pv
+uv pip install -e . pytest pillow
+python -m pytest -q
+node tests/grid.cjs
+node tests/search_controls.cjs
+node tests/appearance.cjs
 ```
 
-## Limitations
+The Node checks simulate the DOM. Use `python scripts/gui_check.py` for a
+native desktop check. On Windows,
+`python scripts/readme_shots.py` regenerates both screenshots with WebView2
+and a temporary synthetic Parquet file.
 
-- Row counts and search positions are limited by the installed Polars index type
-  (UInt32 in the standard build).
-- Temporal values inside nested lists or structs pass through Python and may
-  display only microsecond precision.
-- Native file-drop paths are verified on Windows/WebView2; other platforms
-  depend on pywebview's drag & drop support.
-- No editing - this is a previewer!
+</details>
+
+<details>
+<summary><strong>Test larger-than-memory browsing with little disk space</strong></summary>
+
+```bash
+python scripts/probe_streaming.py
+```
+
+The [streaming probe](scripts/probe_streaming.py) uses highly compressed
+temporary data and hard links. On Windows it applies an 896 MiB process
+commit limit while testing a 2 GiB decoded file and a 1 GiB folder.
+It exercises late windows, aggregates, profiling, search, filtering and export.
+The limit does not cover the webview or guarantee that arbitrary sorts fit.
+
+</details>

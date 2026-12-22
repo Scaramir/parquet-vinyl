@@ -111,7 +111,7 @@ limit = max(1, len(CPUS) // 2)
 assert pl.thread_pool_size() == limit
 if sys.platform in ("win32", "linux"):
     assert len(_available()) == limit
-assert app.ParquetPreviewApp.call_args.args[0] == [sys.argv[1]]
+assert app.ParquetViewerApp.call_args.args[0] == [sys.argv[1]]
 """
     subprocess.run(
         [sys.executable, "-c", child, str(folder.resolve())],

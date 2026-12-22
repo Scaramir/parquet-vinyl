@@ -16,11 +16,13 @@ import time
 from ctypes import wintypes
 from pathlib import Path
 
+from pv import APP_NAME
+
 import webview
 
 ROOT = Path(__file__).resolve().parent.parent
 SHOTS = ROOT / ".shots"
-TITLE = "pv — Parquet preview"
+TITLE = APP_NAME
 
 
 # ------------------------------------------------------------- capture

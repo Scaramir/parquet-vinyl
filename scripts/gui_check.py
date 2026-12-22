@@ -16,6 +16,8 @@ import threading
 import time
 from pathlib import Path
 
+from pv import APP_NAME
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -275,7 +277,7 @@ def main() -> int:
 
     backend = Backend([str(path.resolve())], restore=False)
     window = webview.create_window(
-        "pv — Parquet preview",
+        APP_NAME,
         url=str(STATIC_DIR / "index.html"),
         js_api=backend,
         width=1100,

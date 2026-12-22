@@ -17,6 +17,8 @@ import time
 from ctypes import wintypes
 from pathlib import Path
 
+from pv import APP_NAME
+
 import webview
 
 if sys.platform != "win32":
@@ -146,7 +148,7 @@ def main() -> int:
         return 1
     backend = Backend([str(big.resolve())], restore=False)
     window = webview.create_window(
-        "pv — Parquet preview",
+        APP_NAME,
         url=str(STATIC_DIR / "index.html"),
         js_api=backend,
         width=1100,
