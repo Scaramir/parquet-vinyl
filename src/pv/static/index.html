@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>pv — Data preview</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="schema.css">
+</head>
+<body>
+  <div id="app">
+    <header id="topbar">
+      <div id="brand">pv</div>
+      <div id="file-actions">
+        <button class="ctl" id="btn-open" title="Open data file (Ctrl+O)">Open…</button>
+        <button class="ctl" id="btn-folder" title="Open a folder as one dataset">Folder…</button>
+      </div>
+      <div id="tabbar"></div>
+      <div id="controls">
+        <div id="appearance">
+          <button class="ctl" id="btn-theme" aria-controls="appearance-menu" aria-expanded="false" title="Switch to light theme" aria-label="Switch to light theme">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+                 stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <g class="sun">
+                <circle cx="12" cy="12" r="4"/>
+                <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
+              </g>
+              <path class="moon" d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/>
+            </svg>
+          </button>
+          <div id="appearance-menu" role="group" aria-label="Appearance" hidden>
+            <label class="system-choice">
+              <input type="checkbox" id="use-system" checked> Use system theme
+            </label>
+            <div class="palette-heading">Highlight color <span id="accent-name"></span></div>
+            <div id="swatches" role="group" aria-label="Highlight color"></div>
+          </div>
+        </div>
+        <label class="ctl" title="Number of rows fetched per request">rows/window
+          <select id="page-size">
+            <option value="256">256</option>
+            <option value="1024" selected>1024</option>
+            <option value="4096">4096</option>
+            <option value="16384">16384</option>
+          </select>
+        </label>
+        <button class="ctl" id="btn-reset" title="Reset column order, widths and sorting">Reset view</button>
+      </div>
+    </header>
+
+    <main id="tabcontent">
+      <div id="welcome">
+        <div class="big">⬇</div>
+        <div><b>Drop Parquet, CSV, TSV or PSV files or folders here</b> to open them in tabs</div>
+        <div class="hint">or press <b>Ctrl+O</b> — data streams on demand, nothing is loaded in full</div>
+      </div>
+    </main>
+
+    <footer id="statusbar">
+      <span id="status-left">Ready</span>
+      <span id="status-right"></span>
+    </footer>
+
+    <div id="drop-overlay" class="hidden">
+      <div class="drop-card">Drop files or folders to open them</div>
+    </div>
+
+    <div id="toasts"></div>
+
+    <div id="modal-backdrop" class="hidden">
+      <div class="modal">
+        <div class="modal-title">Go to row</div>
+        <input id="modal-input" type="number" min="0" step="1">
+        <div class="btns">
+          <button class="ctl" id="modal-cancel">Cancel</button>
+          <button class="ctl" id="modal-ok">Go</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="tools.js"></script>
+  <script src="inspect.js"></script>
+  <script src="session.js"></script>
+  <script src="compare.js"></script>
+  <script src="schema.js"></script>
+  <script src="mini_stats.js"></script>
+  <script src="appearance.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
