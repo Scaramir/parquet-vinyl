@@ -35,7 +35,7 @@ pv path/to/file.parquet
 ```
 
 <details>
-<summary><strong>Linux setup</strong> · GTK and WebKitGTK</summary>
+<summary><strong>Linux setup (untested)</strong> · GTK and WebKitGTK</summary>
 
 [pywebview](https://pywebview.flowrl.com) needs GTK bindings and WebKitGTK
 on Linux. To keep them in the active environment, run
@@ -72,12 +72,21 @@ pv --no-restore events.tsv     # leave your saved session untouched
 | :---------- | :-------------------------------------------------------------------------------------------------------------------------- |
 | **Inspect** | Double-click a cell to inspect and copy its full cached value. Search nested schema fields by name or type.                 |
 | **Profile** | Check missing values, min, max, mean and median. Click a histogram to open a density or violin plot.                        |
-| **Compare** | Select multiple numeric fields in Schema to compare their distributions on a shared axis.                                   |
+| **Compare** | View two tables side by side or stacked. Plot numeric fields from either dataset on a shared axis. |
 | **Find**    | Jump between matching rows or column names. Match totals load in the background.                                            |
 | **Filter**  | Combine conditions and nested groups with AND, OR, XOR, Exactly one and NOT.                                                |
 | **Export**  | Stream matching rows in the current sort order to Parquet or CSV. Copy the schema as JSON or save a standalone HTML report. |
 
-### Compare distributions
+### Compare tables and distributions
+
+Drag a tab to the left, right, top, or bottom of the table area. The accent
+highlight previews where it will land. Use **Split…** to arrange panes with
+the keyboard. The paired tab shows both filenames. Click either pane to direct
+keyboard shortcuts there, or use **Reset view** to return to a single table.
+
+In **Schema**, check numeric fields under either table name. The chart labels
+each series with its source and uses the active filters of each table.
+
 
 ![Overlaid density curves for edge, origin and archive latency in milliseconds](docs/density.png)
 
@@ -193,7 +202,7 @@ They omit row values, plots and filters.
 to switch manually. Hold it for half a second, right-click, or press `↓` while
 focused to choose one of seven highlight colors or restore automatic switching.
 
-**Sessions.** pv remembers tabs, filters, sorting, column order and widths,
+**Sessions.** pv remembers open tabs, split orientation and pane order, filters, sorting, column order and widths,
 page size, selected fields, plot style and sampling mode. Missing files stay
 available for retry. Plots run on request.
 
@@ -234,7 +243,8 @@ or use `pv --no-restore` to leave the saved session untouched.
 [The engine](src/pv/engine.py) builds lazy scans and fetches row windows.
 [The bridge](src/pv/app.py) connects native dialogs and Python workers to
 [the grid](src/pv/static/app.js). The frontend uses plain JavaScript and CSS
-with no build step. See [AGENTS.md](AGENTS.md) for the full project map.
+with no build step. Split layouts are managed in `split.js`. Schema browsing
+and per-table column selection are handled by `schema.js` and `schema_sources.js`.
 
 ```bash
 micromamba activate pv
@@ -245,8 +255,9 @@ node tests/search_controls.cjs
 node tests/appearance.cjs
 ```
 
-The Node checks simulate the DOM. Use `python scripts/gui_check.py` for a
-native desktop check. On Windows,
+The Node checks simulate the DOM. Generate the demo files with
+`python scripts/make_sample_data.py`, then run `python scripts/gui_check.py`
+for a native desktop check of the grid, split view and cross-table plots. On Windows,
 `python scripts/readme_shots.py` regenerates both screenshots with WebView2
 and a temporary synthetic Parquet file.
 
@@ -264,6 +275,19 @@ temporary data and hard links. On Windows it applies an 896 MiB process
 commit limit while testing a 2 GiB decoded file and a 1 GiB folder.
 It exercises late windows, aggregates, profiling, search, filtering and export.
 The limit does not cover the webview or guarantee that arbitrary sorts fit.
+
+</details>
+
+<details>
+<summary><strong>Build the Python distribution</strong></summary>
+
+```bash
+micromamba activate pv
+uv build
+```
+
+The wheel and source archive are written to `dist/`. The wheel includes the
+desktop UI and installs the `pv` command.
 
 </details>
 
@@ -309,3 +333,7 @@ Measured on Windows 11 with an Intel Core i9-9900K, an eight-logical-CPU
 backend budget, Python 3.14.11, Polars 2.2.0 and Node.js 22.22.3.
 
 </details>
+
+## License
+
+Parquet-Viewer is distributed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE).

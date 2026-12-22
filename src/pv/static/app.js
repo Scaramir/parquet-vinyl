@@ -23,7 +23,8 @@ const MAX_DISPLAY_LEN = 240;
 
 const state = {
   tabs: [],            // [{id, path, name, el, pane, grid}]
-  active: null,        // active tab id
+  active: null,        // focused tab id
+  split: null,         // axis and ordered visible tab ids
   pageSize: 1024,
   tabCounter: 0,
   initialized: false,
@@ -459,7 +460,7 @@ class Grid {
   /* -------------------------------------------------------- rendering */
 
   render() {
-    if (this.closed || this.restoring || state.active !== this.tab.id) return;
+    if (this.closed || this.restoring || !tabIsVisible(this.tab.id)) return;
     this._shiftScrollWindow();
     this._syncFetchRange();  // may re-window columns; rows re-request below
     const [first, last] = this._viewportAbsRange();
@@ -907,8 +908,11 @@ function makeTabEl(tab) {
   el.className = "tab";
   el.title = tab.info ? tab.info.path : tab.path;
   el.innerHTML =
-    `<span class="name">${escapeHtml(tab.name)}</span>` +
+    `<button class="name">${escapeHtml(tab.name)}</button>` +
     `<button class="close" title="Close tab">×</button>`;
+  el.draggable = !tab.missing;
+  el.addEventListener("dragstart", event => splitDrag.start(event, tab));
+  el.addEventListener("dragend", () => splitDrag.finish());
   el.addEventListener("click", () => activateTab(tab.id));
   el.addEventListener("auxclick", (e) => {
     if (e.button === 1) { e.preventDefault(); closeTab(tab.id); }
@@ -922,6 +926,14 @@ function makeTabEl(tab) {
 
   const pane = document.createElement("div");
   pane.className = "pane";
+  const focus = () => {
+    if (tabIsVisible(tab.id) && state.active !== tab.id) activateTab(tab.id);
+  };
+  pane.addEventListener("pointerdown", focus, true);
+  pane.addEventListener("focusin", focus);
+  tab.caption = uiNode("div", null, "pane-caption");
+  tab.caption.title = tab.path;
+  tab.caption.hidden = true;
   $("#tabcontent").appendChild(pane);
   tab.pane = pane;
 }
@@ -947,6 +959,7 @@ function mountMissingPane(tab) {
 
 function mountGridPane(tab) {
   tab.pane.innerHTML = "";
+  tab.pane.append(tab.caption);
   tab.grid = new Grid(tab);
 }
 
@@ -989,27 +1002,26 @@ async function reviveTab(tab) {
   tab.info = res.info;
   tab.name = res.info.name;
   tab.el.title = res.info.path;
+  tab.el.draggable = true;
   mountGridPane(tab);
   activateTab(tab.id);
   toast(`restored ${tab.name}`, "info");
 }
 
 function activateTab(id) {
-  state.active = id;
-  for (const t of state.tabs) {
-    t.el.classList.toggle("active", t.id === id);
-    t.pane.classList.toggle("active", t.id === id);
+  const tab = state.tabs.find(item => item.id === id);
+  if (!tab) return;
+  if (state.split && !tabIsVisible(id)) {
+    if (tab.missing) state.split = null;
+    else state.split.ids = state.split.ids.map(shown => shown === state.active ? id : shown);
   }
-  const tab = activeTab();
-  if (tab && tab.missing) {
+  state.active = id;
+  refreshPanes();
+  if (tab.missing) {
+    $("#status-left").textContent = "File not available";
     toast(`file not available: ${tab.name} — ${tab.path}`, "error");
   }
-  if (tab) {
-    if (!tab.missing && !tab.grid) mountGridPane(tab);
-    if (tab.grid && !tab.grid.started) tab.grid.startLoading();
-    else tab.grid?.render();
-    tab.grid?._updateStatus();
-  }
+  tab.grid?._updateStatus();
   saveSession();
 }
 
@@ -1017,20 +1029,21 @@ function closeTab(id) {
   const i = state.tabs.findIndex((t) => t.id === id);
   if (i === -1) return;
   const tab = state.tabs[i];
+  const peer = state.split && tabIsVisible(id) && visibleTabs().find(item => item !== tab);
+  if (peer) state.split = null;
   tab.grid?.destroy();
   api().close_tab(id);  // fire and forget
   tab.el.remove();
   tab.pane.remove();
   state.tabs.splice(i, 1);
-  if (state.active !== id || !state.tabs.length) saveSession();
-  if (state.active === id) {
-    const next = state.tabs[Math.min(i, state.tabs.length - 1)];
-    if (next) activateTab(next.id);
-    else {
-      state.active = null;
-      $("#welcome").classList.remove("hidden");
-      $("#status-left").textContent = "Ready";
-    }
+  const next = peer || activeTab() || state.tabs[Math.min(i, state.tabs.length - 1)];
+  if (next) activateTab(next.id);
+  else {
+    state.active = null;
+    refreshPanes();
+    $("#welcome").classList.remove("hidden");
+    $("#status-left").textContent = "Ready";
+    saveSession();
   }
 }
 
@@ -1042,13 +1055,18 @@ window.pvDropFiles = async (paths) => {
   }
 };
 
+const splitDrag = setupSplitDrag();
+$("#btn-split").onclick = openSplitMenu;
+
 let dragDepth = 0;
 document.addEventListener("dragenter", (e) => {
+  if (splitDrag.over(e) || !Array.from(e.dataTransfer?.types ?? []).includes("Files")) return;
   e.preventDefault();
   dragDepth += 1;
   $("#drop-overlay").classList.remove("hidden");
 });
 document.addEventListener("dragover", (e) => {
+  if (splitDrag.over(e) || !Array.from(e.dataTransfer?.types ?? []).includes("Files")) return;
   e.preventDefault();
   if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
 });
@@ -1060,6 +1078,7 @@ document.addEventListener("dragleave", () => {
   }
 });
 document.addEventListener("drop", (e) => {
+  if (splitDrag.drop(e)) return;
   e.preventDefault();
   dragDepth = 0;
   $("#drop-overlay").classList.add("hidden");
@@ -1110,8 +1129,13 @@ $("#btn-reset").addEventListener("click", resetView);
 
 function resetView() {
   const tab = activeTab();
-  if (!tab?.grid || tab.grid.filtering || tab.grid.restoring) return;
+  if (!tab?.grid) return;
+  if (state.split) {
+    state.split = null;
+    activateTab(tab.id);
+  }
   const g = tab.grid;
+  if (g.filtering || g.restoring) return;
   g.colOrder = g.columns.map((_, i) => i);
   g.colWidths = g.columns.map(() => DEFAULT_COL_W);
   g.sortSpecs = [];

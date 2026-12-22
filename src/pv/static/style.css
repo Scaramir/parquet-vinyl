@@ -81,9 +81,19 @@ body {
 }
 
 .tab .name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+  border: none;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: inherit;
 }
+
+.tab.split-peer { border-color: var(--accent-dim); }
 
 .tab .close {
   border: none;

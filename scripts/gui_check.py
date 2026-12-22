@@ -11,12 +11,15 @@ Usage:
 from __future__ import annotations
 
 import json
+import logging
 import sys
 import threading
 import time
 from pathlib import Path
 
 from pv import APP_NAME
+
+from _split_check import check_split
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -31,21 +34,20 @@ def evaluate(window, expr: str):
     return raw
 
 
-def check(window, path) -> None:
+def check(window, path, passed: threading.Event) -> None:
     try:
-        _check(window, path)
-    except Exception:  # noqa: BLE001
-        import traceback
-
-        traceback.print_exc()
+        if _check(window, path):
+            passed.set()
+    except Exception:
+        logging.exception("GUI smoke test failed for %s", path)
     finally:
         try:
             window.destroy()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception:
+            logging.exception("Could not close the GUI smoke-test window")
 
 
-def _check(window, path) -> None:
+def _check(window, path) -> bool:
     results: dict = {"steps": [], "pass": True}
 
     def step(name, ok, detail=""):
@@ -161,7 +163,7 @@ def _check(window, path) -> None:
         return true;
     }})()""")
     after = evaluate(window, f"[...{grid2}.colOrder]")
-    step("column drag reorders", before != after, f"{before} -> {after}")
+    step("column drag reorders", before != after, f"{before[:6]} -> {after[:6]}")
 
     # 9. column resize via synthetic drag at the right edge
     w_before = evaluate(window, f"{grid2}.colWidths[{grid2}.colOrder[0]]")
@@ -250,6 +252,9 @@ def _check(window, path) -> None:
     step("dblclick auto-fit", w_after != w_before and w_after < 160,
          f"{w_before} -> {w_after}")
 
+    if other != path:
+        check_split(lambda js: evaluate(window, js), wait_for, step)
+
     # 13. reset view restores order, widths, sorting and scroll
     evaluate(window, "document.getElementById('btn-reset').click()")
     time.sleep(0.5)
@@ -260,8 +265,10 @@ def _check(window, path) -> None:
     step("reset view: sort cleared", evaluate(window, f"{grid2}.sortSpecs.length === 0"))
     step("reset view: scroll reset", evaluate(window, f"{grid2}.viewport.scrollTop === 0"))
 
-    print("GUI CHECK:", json.dumps(results, indent=2))
-    window.destroy()
+    step("reset view exits split", evaluate(window,
+        "state.split === null && document.querySelectorAll('.pane.active').length === 1"))
+    print("GUI CHECK:", json.dumps(results, indent=2), flush=True)
+    return results["pass"]
 
 
 def main() -> int:
@@ -287,11 +294,12 @@ def main() -> int:
         background_color="#16161e",
     )
     backend.attach_window(window)
+    passed = threading.Event()
     window.events.loaded += lambda: threading.Thread(
-        target=check, args=(window, path), daemon=True
+        target=check, args=(window, path, passed), daemon=True
     ).start()
     webview.start()
-    return 0
+    return 0 if passed.is_set() else 1
 
 
 if __name__ == "__main__":

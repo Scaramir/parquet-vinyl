@@ -1,20 +1,11 @@
 "use strict";
 
-const SCHEMA_PAGE = 100;
-
-function schemaNode(tag, text, cls) {
-  const node = document.createElement(tag);
-  if (text != null) node.textContent = text;
-  if (cls) node.className = cls;
-  return node;
-}
-
 function schemaTree(fields) {
-  const list = schemaNode("ul", null, "field-tree");
+  const list = uiNode("ul", null, "field-tree");
   for (const field of fields) {
-    const item = schemaNode("li");
-    item.append(schemaNode("strong", field.name),
-      schemaNode("code", field.children.length ? field.kind : field.type));
+    const item = uiNode("li");
+    item.append(uiNode("strong", field.name),
+      uiNode("code", field.children.length ? field.kind : field.type));
     if (field.children.length) item.append(schemaTree(field.children));
     list.append(item);
   }
@@ -22,14 +13,14 @@ function schemaTree(fields) {
 }
 
 function distributionPlot(profile, violin) {
-  const panel = schemaNode("div", null, "distribution");
+  const panel = uiNode("div", null, "distribution");
   const sampled = profile.sample < profile.rows;
   const count = sampled ? "Sample of " + fmt(profile.sample) + " of " + fmt(profile.rows)
     : "All " + fmt(profile.rows);
-  panel.append(schemaNode("div", count + " rows · " + fmt(profile.finite) + " finite · " +
+  panel.append(uiNode("div", count + " rows · " + fmt(profile.finite) + " finite · " +
     fmt(profile.nulls) + " null · " + fmt(profile.nonfinite) + " non-finite", "schema-muted"));
   if (!profile.curve.length) {
-    panel.append(schemaNode("p", profile.finite ? "Single observed value · " + profile.labels[0]
+    panel.append(uiNode("p", profile.finite ? "Single observed value · " + profile.labels[0]
       : "No finite values to plot."));
     return panel;
   }
@@ -53,18 +44,18 @@ function distributionPlot(profile, violin) {
     '<path class="quartiles" d="M' + q1 + ' ' + mid + 'H' + q3 + '"/>' +
     '<path class="middle" d="M' + median + ' 8V142"/>' +
     '<circle cx="' + median + '" cy="' + mid + '" r="4"/>';
-  const axis = schemaNode("div", null, "plot-axis");
-  axis.append(schemaNode("span", profile.labels[0]), schemaNode("span", profile.labels[4]));
-  const labels = schemaNode("div", null, "quartile-labels");
+  const axis = uiNode("div", null, "plot-axis");
+  axis.append(uiNode("span", profile.labels[0]), uiNode("span", profile.labels[4]));
+  const labels = uiNode("div", null, "quartile-labels");
   ["Q1", "Median", "Q3"].forEach((label, offset) => {
     const i = offset + 1;
-    const pair = schemaNode("div");
+    const pair = uiNode("div");
     const approximate = profile.estimated;
-    pair.append(schemaNode("span", approximate ? "≈ " + label : label),
-      schemaNode("strong", profile.labels[i]));
+    pair.append(uiNode("span", approximate ? "≈ " + label : label),
+      uiNode("strong", profile.labels[i]));
     labels.append(pair);
   });
-  panel.append(svg, axis, labels, schemaNode("p",
+  panel.append(svg, axis, labels, uiNode("p",
     "Smoothed relative density · thick line marks the middle 50%. " +
     (sampled ? "Quartiles and range describe the sample." : profile.estimated
       ? "Every finite value contributes. Quartiles are estimated from 2,048 bins."
@@ -74,26 +65,40 @@ function distributionPlot(profile, violin) {
 }
 
 async function openSchema(grid, plotIndex = null) {
-  const dialog = schemaNode("dialog", null, "schema-dialog");
+  const tabs = visibleTabs();
+  const split = state.split && tabs.some(tab => tab.grid === grid);
+  const grids = split ? tabs.map(tab => tab.grid).filter(Boolean) : [grid];
+  const dialog = uiNode("dialog", null, "schema-dialog");
   dialog.setAttribute("aria-label", "Explore schema");
-  const heading = schemaNode("header");
-  const title = schemaNode("div");
-  title.append(schemaNode("strong", "Schema"), schemaNode("span",
-    grid.info.name + " · " + fmt(grid.columns.length) + " columns", "schema-muted"));
+  if (split) dialog.dataset.split = state.split.axis;
+  const heading = uiNode("header");
+  const title = uiNode("div");
+  const dataset = uiNode("span", "", "schema-muted");
+  title.append(uiNode("strong", "Schema"), dataset);
   heading.append(title, control("Close", () => dialog.close()));
-  const layout = schemaNode("div", null, "schema-layout");
-  const browse = schemaNode("section");
-  const search = schemaNode("input");
+  const layout = uiNode("div", null, "schema-layout");
+  const browse = uiNode("section");
+  const search = uiNode("input");
   search.type = "search";
   search.placeholder = "Find a name or type";
   search.setAttribute("aria-label", search.placeholder);
-  const count = schemaNode("span", "Reading schema…", "schema-muted");
-  const list = schemaNode("div", null, "schema-list");
-  browse.append(search, count, list);
-  const details = schemaNode("section", null, "schema-details");
+  const lists = uiNode("div", null, split ? "schema-sources" : "schema-single-source");
+  const sources = grids.map((owner, i) => {
+    const source = new SchemaSource(owner, split ? splitPosition(i) : null);
+    lists.append(source.element);
+    return source;
+  });
+  const primary = sources.find(item => item.owner === grid);
+  function showDataset(source) {
+    dataset.textContent = source.label + " · " + fmt(source.owner.columns.length) + " columns";
+  }
+  showDataset(primary);
+  browse.append(search, lists);
+
+  const details = uiNode("section", null, "schema-details");
   layout.append(browse, details);
-  const footer = schemaNode("footer");
-  const message = schemaNode("span", "", "schema-muted");
+  const footer = uiNode("footer");
+  const message = uiNode("span", "", "schema-muted");
   message.setAttribute("role", "status");
   dialog.append(heading, layout, footer);
   dialog.onclose = () => dialog.remove();
@@ -101,88 +106,86 @@ async function openSchema(grid, plotIndex = null) {
   dialog.showModal();
   search.focus();
 
-  let fields;
-  try {
-    const res = await api().schema_fields(grid.tab.id);
-    if (!dialog.open) return;
-    if (!res.ok) throw Error(res.error);
-    fields = res.fields;
-  } catch (error) {
-    count.textContent = String(error);
-    return;
-  }
+  await Promise.all(sources.map(source => source.load()));
+  if (!dialog.open) return;
 
   const profiles = new Map();
-  let selected = -1;
+  let selected = { source: primary, index: -1 };
   let busy = false;
   const plotState = grid.plot;
   if (plotIndex != null) plotState.field = grid.columns[plotIndex];
-  plotState.columns = plotState.columns.filter(name => fields[grid.colIndex[name]]?.numeric);
-  const selectedNames = new Set(plotState.columns);
-  const selection = schemaNode("div", null, "selection");
-  const source = choice([["full", "Full column"], ["sample", "Sample 65,536"]], plotState.coverage,
+  const selection = uiNode("div", null, "selection");
+  const coverage = choice([["full", "Full column"], ["sample", "Sample 65,536"]], plotState.coverage,
     "Rows to profile", value => {
       plotState.coverage = value;
       saveSession();
-      select(selected);
+      select(selected.source, selected.index);
     });
-  const compare = control("Compare", () => compareColumns(grid, profiles, details,
-    () => dialog.open && !grid.closed, locked => {
-      busy = locked;
-      list.inert = locked;
-      search.disabled = locked;
-      updateSelection();
-    }));
+  const compare = control("Compare", () => compareColumns(selectedSeries(), plotState, profiles,
+    details, () => dialog.open && !grid.closed, setBusy));
   const clear = control("Clear", () => {
-    selectedNames.clear();
-    for (const box of list.querySelectorAll("input[type=checkbox]")) box.checked = false;
-    commitSelection();
-  });
-  function updateSelection() {
-    compare.textContent = "Compare (" + selectedNames.size + ")";
-    compare.disabled = selectedNames.size < 2 || busy;
-    clear.disabled = !selectedNames.size || busy;
-    source.disabled = busy;
-    selection.title = Array.from(selectedNames).join(", ");
-  }
-  function commitSelection() {
-    plotState.columns = [...selectedNames];
+    for (const source of sources) {
+      if (source.error) continue;
+      source.clearSelection();
+    }
     saveSession();
     updateSelection();
-    select(selected);
+    select(selected.source, selected.index);
+  });
+
+  function selectedSeries() {
+    return sources.flatMap(source => source.series());
   }
+
+  function updateSelection() {
+    const series = selectedSeries();
+    compare.textContent = "Compare (" + series.length + ")";
+    compare.disabled = series.length < 2 || busy;
+    clear.disabled = !series.length || busy;
+    coverage.disabled = busy;
+    selection.title = series.map(item => item.name).join(", ");
+  }
+
+  function setBusy(locked) {
+    busy = locked;
+    lists.inert = locked;
+    search.disabled = locked;
+    updateSelection();
+  }
+
   selection.append(compare, clear);
-  if (grid.rowCount == null || grid.rowCount > 65536) selection.append(source);
+  if (grids.some(owner => owner.rowCount == null || owner.rowCount > 65536)) selection.append(coverage);
   browse.append(selection);
   updateSelection();
-  let visible = [];
-  let shown = 0;
 
-  function select(index) {
-    selected = index;
-    for (const row of list.querySelectorAll("[data-index]")) {
-      row.setAttribute("aria-pressed", String(Number(row.dataset.index) === index));
+  function select(source, index) {
+    selected = { source, index };
+    showDataset(source);
+    for (const item of sources) {
+      item.markSelected(item === source ? index : -1);
     }
     details.replaceChildren();
     details.scrollTop = 0;
     if (index < 0) return;
-    const field = fields[index];
+    const owner = source.owner;
+    const field = source.fields[index];
     const jump = control("Show in grid", () => {
       dialog.close();
-      grid.resetSearch();
-      grid.highlightColumn(index);
-      grid.render();
+      activateTab(owner.tab.id);
+      owner.resetSearch();
+      owner.highlightColumn(index);
+      owner.render();
     });
-    const line = schemaNode("div", null, "schema-line");
-    line.append(schemaNode("span", "Column " + fmt(index + 1) + " · source order", "schema-muted"), jump);
-    details.append(line, schemaNode("h3", field.name), schemaNode("code", field.type));
+    const line = uiNode("div", null, "schema-line");
+    line.append(uiNode("span", "Column " + fmt(index + 1) + " · source order", "schema-muted"), jump);
+    details.append(line, uiNode("h3", field.name), uiNode("code", field.type));
     if (field.children.length) details.append(schemaTree(field.children));
     if (!field.numeric) return;
 
-    const actions = schemaNode("div", null, "schema-line");
-    const display = schemaNode("div");
-    const coverage = plotState.coverage;
-    const key = index + ":" + coverage;
+    const actions = uiNode("div", null, "schema-line");
+    const display = uiNode("div");
+    const mode = plotState.coverage;
+    const key = profileKey(owner, field.name, mode);
     const type = choice([["density", "Density"], ["violin", "Violin"]], plotState.style, "Plot style", value => {
       plotState.style = value;
       saveSession();
@@ -193,115 +196,84 @@ async function openSchema(grid, plotIndex = null) {
     }
     const plot = control("Plot distribution", async () => {
       if (busy) return;
-      busy = true;
-      plotState.field = field.name;
+      setBusy(true);
+      owner.plot.field = field.name;
       saveSession();
-      updateSelection();
-      select(index);
+      select(source, index);
       let failure;
       try {
-        const res = await api().profile_column(grid.tab.id, field.name, coverage === "full");
-        if (!res.ok) throw Error(res.error);
-        profiles.set(key, res.profile);
+        await loadProfile(profiles, owner, field.name, mode);
       } catch (error) { failure = String(error); }
       finally {
-        busy = false;
-        updateSelection();
+        setBusy(false);
         if (dialog.open) {
-          select(selected);
+          select(selected.source, selected.index);
           if (failure) message.textContent = failure;
         }
       }
     });
     plot.classList.add("plot-distribution");
     const cached = profiles.has(key);
-    plot.disabled = busy || grid.filtering;
-    if (plot.disabled) plot.textContent = grid.filtering ? "Filtering…" : "Profiling…";
-    actions.append(schemaNode("strong", grid.filters.length ? "Filtered rows" : "Distribution"));
+    const waiting = owner.filtering || owner.restoring;
+    plot.disabled = busy || waiting;
+    if (plot.disabled) plot.textContent = waiting ? "Filtering…" : "Profiling…";
+    actions.append(uiNode("strong", owner.filters.length ? "Filtered rows" : "Distribution"));
     actions.append(cached ? type : plot);
     details.append(actions, display);
     if (cached) showPlot();
     else {
-      const help = grid.rowCount <= 65536 ? "Use every row in the current view."
-        : coverage === "full" ? "Include every matching row in two streaming passes."
+      const help = owner.rowCount <= 65536 ? "Use every row in the current view."
+        : mode === "full" ? "Include every matching row in two streaming passes."
         : "Take a repeatable random sample across matching rows in one pass.";
-      display.append(schemaNode("p", help, "schema-muted"));
+      display.append(uiNode("p", help, "schema-muted"));
     }
   }
 
-  function more() {
-    list.querySelector(".more-fields")?.remove();
-    const end = Math.min(shown + SCHEMA_PAGE, visible.length);
-    for (; shown < end; shown++) {
-      const index = visible[shown];
-      const field = fields[index];
-      const row = control("", () => {
-        plotState.field = field.name;
-        saveSession();
-        select(index);
-      }, field.name + " · " + field.type);
-      row.dataset.index = String(index);
-      row.setAttribute("aria-pressed", String(index === selected));
-      row.append(schemaNode("span", field.name), schemaNode("code", field.kind));
-      const entry = schemaNode("div", null, "schema-entry");
-      if (field.numeric) {
-        const check = schemaNode("input");
-        check.type = "checkbox";
-        check.checked = selectedNames.has(field.name);
-        check.title = "Compare " + field.name;
-        check.setAttribute("aria-label", check.title);
-        check.onchange = () => {
-          if (check.checked) selectedNames.add(field.name);
-          else selectedNames.delete(field.name);
-          commitSelection();
-        };
-        entry.append(check);
-      } else {
-        entry.append(schemaNode("span"));
-      }
-      entry.append(row);
-      list.append(entry);
-    }
-    if (shown < visible.length) {
-      const moreButton = control("Show more", more);
-      moreButton.classList.add("more-fields");
-      list.append(moreButton);
-    }
-  }
+  const selectField = (source, index) => {
+    source.owner.plot.field = source.fields[index].name;
+    saveSession();
+    select(source, index);
+  };
+  const onComparisonChange = () => {
+    saveSession();
+    updateSelection();
+    select(selected.source, selected.index);
+  };
 
   function filterFields() {
     const query = search.value.trim().toLowerCase();
-    visible = fields.flatMap((f, index) =>
-      !query || f.name.toLowerCase().includes(query) || f.type.toLowerCase().includes(query) ? [index] : []);
-    count.textContent = fmt(visible.length) + " of " + fmt(fields.length) + " columns";
-    list.replaceChildren();
-    list.scrollTop = 0;
-    shown = 0;
-    more();
-    const previous = grid.colIndex[plotState.field];
-    select(!query && plotState.field != null && previous !== undefined ? previous : visible[0] ?? -1);
+    for (const source of sources) {
+      source.search(query, index => selectField(source, index), onComparisonChange);
+    }
+    const preferred = selected.source;
+    const source = preferred.visible.length ? preferred
+      : sources.find(item => item.visible.length) ?? preferred;
+    const previous = source.owner.colIndex[source.owner.plot.field];
+    select(source, !query && source.owner.plot.field != null && previous !== undefined && !source.error
+      ? previous : source.visible[0] ?? -1);
   }
   search.oninput = filterFields;
   filterFields();
 
   const copy = control("Copy JSON", async () => {
     try {
-      await navigator.clipboard.writeText(JSON.stringify(fields, null, 2));
+      await navigator.clipboard.writeText(JSON.stringify(selected.source.fields, null, 2));
       message.textContent = "Full schema copied";
-    } catch { message.textContent = "Clipboard unavailable. Save the report instead."; }
+    } catch (error) { message.textContent = "Clipboard unavailable. Save the report instead. " + error; }
   });
   const save = control("Save & open HTML…", async () => {
     save.disabled = true;
     try {
-      const res = await api().save_schema_report(grid.tab.id);
+      const res = await api().save_schema_report(selected.source.owner.tab.id);
       if (!res.ok) throw Error(res.error);
       if (res.path) message.textContent = (res.opened ? "Opened " : "Saved ") + res.path;
     } catch (error) { message.textContent = String(error); }
     finally { save.disabled = false; }
   });
-  message.textContent = "Check numeric fields to compare. Exports contain schema only.";
+  message.textContent = split ? "Check numeric fields in either table. Schema exports use the inspected table."
+    : "Check numeric fields to compare. Exports contain schema only.";
   footer.append(message, copy, save);
-  if (plotIndex != null && fields[plotIndex]?.numeric) {
+  if (plotIndex != null && primary.fields[plotIndex]?.numeric) {
     details.querySelector(".plot-distribution")?.click();
   }
 }

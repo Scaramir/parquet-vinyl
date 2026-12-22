@@ -2,10 +2,10 @@
 
 // Profiles are normalized independently in height. Rescale their horizontal
 // positions to the shared numeric domain returned by the backend.
-function comparisonChart(series, scale, violin) {
-  const box = schemaNode("div", null, "distribution comparison");
+function comparisonChart(series, scale, violin, acrossTables = false) {
+  const box = uiNode("div", null, "distribution comparison");
   const valid = series.filter(s => s.profile.finite);
-  if (!valid.length) return schemaNode("p", "No finite values to compare.");
+  if (!valid.length) return uiNode("p", "No finite values to compare.");
   const colors = Object.keys(HIGHLIGHTS).map((_, i) => "var(--series-" + i + ")");
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   const height = violin ? 78 * valid.length : 180;
@@ -22,12 +22,16 @@ function comparisonChart(series, scale, violin) {
   let lane = 0;
   series.forEach(({name, profile: p}, i) => {
     const color = colors[i % colors.length];
-    const label = schemaNode("div", null, "series-label");
+    const label = uiNode("div", null, "series-label");
     label.style.setProperty("--series", color);
     const summary = !p.finite ? "No finite values" :
       (p.estimated ? "Median ≈ " : "Median ") + p.labels[2] +
       " · " + fmt(p.finite) + " finite · " + fmt(p.nulls) + " null · " + fmt(p.nonfinite) + " non-finite";
-    label.append(schemaNode("strong", (i + 1) + "  " + name), schemaNode("span", summary, "schema-muted"));
+    const coverage = acrossTables
+      ? (p.sample < p.rows ? "Sample of " + fmt(p.sample) + " of " : "All ") + fmt(p.rows) + " rows · "
+      : "";
+    label.append(uiNode("strong", (i + 1) + "  " + name),
+      uiNode("span", coverage + summary, "schema-muted"));
     box.append(label);
     if (!p.finite) return;
     const [start, end] = scale.spans[i];
@@ -69,55 +73,68 @@ function comparisonChart(series, scale, violin) {
   const lines = document.createElementNS("http://www.w3.org/2000/svg", "g");
   lines.innerHTML = shapes.join("") || '<path class="baseline" d="M28 170H472"/>';
   svg.prepend(lines);
-  const axis = schemaNode("div", null, "plot-axis");
-  axis.append(schemaNode("span", scale.labels[0]), schemaNode("span", scale.labels[1]));
+  const axis = uiNode("div", null, "plot-axis");
+  axis.append(uiNode("span", scale.labels[0]), uiNode("span", scale.labels[1]));
   const first = series[0].profile;
-  const note = (first.sample < first.rows ? "Same " + fmt(first.sample) + " sampled rows" :
+  const note = (acrossTables ? "Each series uses its table’s filtered rows" : first.sample < first.rows ? "Same " + fmt(first.sample) + " sampled rows" :
     "All " + fmt(first.rows) + " rows") + " · shared x-axis · each peak scaled to the same height";
-  box.prepend(svg, axis, schemaNode("p", note, "schema-muted"));
+  box.prepend(svg, axis, uiNode("p", note, "schema-muted"));
   return box;
 }
 
-async function compareColumns(grid, profiles, details, isOpen, lock) {
-  const {columns, coverage, style} = grid.plot;
-  const names = [...columns];
-  const full = coverage === "full";
-  const progress = schemaNode("p", "Preparing comparison…", "schema-muted");
+function profileKey(grid, column, coverage) {
+  return JSON.stringify([grid.tab.id, grid.statsGen, column, coverage]);
+}
+
+async function loadProfile(profiles, grid, column, coverage) {
+  const key = profileKey(grid, column, coverage);
+  if (grid.filtering || grid.restoring || grid.closed) {
+    throw Error(grid.tab.name + " is unavailable or still applying filters.");
+  }
+  if (!profiles.has(key)) {
+    const res = await api().profile_column(grid.tab.id, column, coverage === "full");
+    if (!res.ok) throw Error(grid.tab.name + " · " + column + " · " + res.error);
+    if (grid.closed || grid.filtering || key !== profileKey(grid, column, coverage)) {
+      throw Error(grid.tab.name + " changed during profiling. Run the comparison again.");
+    }
+    profiles.set(key, res.profile);
+  }
+  return profiles.get(key);
+}
+
+async function compareColumns(selection, plotState, profiles, details, isOpen, lock) {
+  const {coverage, style} = plotState;
+  const progress = uiNode("p", "Preparing comparison…", "schema-muted");
   details.replaceChildren(progress);
   details.scrollTop = 0;
   lock(true);
   try {
     const series = [];
-    for (const name of names) {
+    for (const {grid, column, name} of selection) {
       if (!isOpen()) return;
-      progress.textContent = "Profiling " + (series.length + 1) + " of " + names.length + " · " + name;
-      const key = grid.colIndex[name] + ":" + coverage;
-      if (!profiles.has(key)) {
-        const res = await api().profile_column(grid.tab.id, name, full);
-        if (!res.ok) throw Error(res.error);
-        profiles.set(key, res.profile);
-      }
-      series.push({name, profile: profiles.get(key)});
+      progress.textContent = "Profiling " + (series.length + 1) + " of " + selection.length + " · " + name;
+      series.push({name, profile: await loadProfile(profiles, grid, column, coverage)});
     }
     if (!isOpen()) return;
     const ranges = series.map(({profile}) => [profile.labels[0] ?? null, profile.labels[4] ?? null]);
     const scale = await api().comparison_scale(ranges);
     if (!scale.ok) throw Error(scale.error);
     if (!isOpen()) return;
-    const actions = schemaNode("div", null, "schema-line");
-    const display = schemaNode("div");
+    const actions = uiNode("div", null, "schema-line");
+    const display = uiNode("div");
+    const acrossTables = new Set(selection.map(item => item.grid.tab.id)).size > 1;
     function draw() {
-      display.replaceChildren(comparisonChart(series, scale, grid.plot.style === "violin"));
+      display.replaceChildren(comparisonChart(series, scale, plotState.style === "violin", acrossTables));
     }
-    actions.append(schemaNode("strong", fmt(names.length) + " distributions"),
+    actions.append(uiNode("strong", fmt(selection.length) + " distributions"),
       choice([["density", "Density"], ["violin", "Violin"]], style, "Comparison style", value => {
-        grid.plot.style = value;
+        plotState.style = value;
         saveSession();
         draw();
       }));
     details.replaceChildren(actions, display);
     draw();
   } catch (error) {
-    details.replaceChildren(schemaNode("p", "Comparison failed. " + error));
+    details.replaceChildren(uiNode("p", "Comparison failed. " + error));
   } finally { lock(false); }
 }

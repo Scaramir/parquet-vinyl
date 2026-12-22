@@ -9,6 +9,13 @@ const OPERATORS = {
 
 const VALUELESS_OPS = new Set(["ismissing", "notmissing", "isnull", "notnull"]);
 
+function uiNode(tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text != null) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+}
+
 function control(label, action, title = label) {
   const button = document.createElement("button");
   button.className = "ctl";

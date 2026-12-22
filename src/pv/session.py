@@ -28,6 +28,17 @@ def session_path() -> Path:
     return base / "pv" / "session.json"
 
 
+def _saved_split(value: object, paths: list[str]) -> dict | None:
+    """Keep a two-pane arrangement only when both distinct paths are saved."""
+    if not isinstance(value, dict) or value.get("axis") not in ("columns", "rows"):
+        return None
+    tabs = value.get("paths")
+    if (not isinstance(tabs, list) or len(tabs) != 2 or tabs[0] == tabs[1]
+            or any(not isinstance(path, str) or path not in paths for path in tabs)):
+        return None
+    return {"axis": value["axis"], "paths": tabs}
+
+
 class SessionStore:
     """Store tab settings separately from row data and computed profiles."""
 
@@ -52,12 +63,17 @@ class SessionStore:
         paths = [p for p in paths if isinstance(p, str)] if isinstance(paths, list) else []
         views = data.get("views")
         views = views if isinstance(views, dict) else {}
-        return {
+        state = {
             "paths": paths,
             "views": {p: views[p] for p in paths if isinstance(views.get(p), dict)},
             "active": data.get("active") if data.get("active") in paths else None,
             "pageSize": data.get("pageSize", 1024),
         }
+
+        split = _saved_split(data.get("split"), paths)
+        if split:
+            state["split"] = split
+        return state
 
     def save(self, paths: list[str], settings: dict | None = None) -> bool:
         settings = settings or {}
@@ -67,6 +83,9 @@ class SessionStore:
             "views": {p: views[p] for p in paths if isinstance(views.get(p), dict)},
             "active": settings.get("active"), "pageSize": settings.get("pageSize", 1024),
         }
+        split = _saved_split(settings.get("split"), paths)
+        if split:
+            payload["split"] = split
         temp = None
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)

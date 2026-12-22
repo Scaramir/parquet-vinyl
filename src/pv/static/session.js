@@ -56,6 +56,9 @@ function saveSession() {
     views: Object.fromEntries(state.tabs.map(tab => [tab.path, viewSettings(tab)])),
     active: activeTab()?.path ?? null, pageSize: state.pageSize,
   };
+  if (state.split) {
+    settings.split = {axis: state.split.axis, paths: visibleTabs().map(tab => tab.path)};
+  }
   api().save_session(paths, settings, ++sessionRevision).then(saved => {
     if (saved === false) toast("Could not save your tab settings.");
   }).catch(error => toast("Session save failed. " + error));
@@ -82,11 +85,25 @@ async function restoreTabs(paths) {
     if (state.tabs.some(tab => tab.path === path)) continue;
     await openPath(path, {...options(path), allowMissing: true});
   }
+  if ((!selected || session.split?.paths?.includes(selected.path)) && restoreSplit(session.split)) {
+    const saved = visibleTabs().find(tab => tab.path === session.active);
+    activateTab(selected?.id ?? saved?.id ?? state.split.ids[0]);
+  }
   if (!state.active && state.tabs.length) {
     const saved = state.tabs.find(tab => tab.path === session.active);
     const available = [...state.tabs].reverse().find(tab => !tab.missing);
     activateTab((saved ?? available ?? state.tabs.at(-1)).id);
   }
+  refreshPanes();
   sessionReady = session.enabled !== false;
   if (paths.length && state.tabs.length) saveSession();
+}
+
+function restoreSplit(split) {
+  if (!["columns", "rows"].includes(split?.axis) || !Array.isArray(split.paths) ||
+      split.paths.length !== 2 || split.paths[0] === split.paths[1]) return false;
+  const tabs = split.paths.map(path => state.tabs.find(tab => !tab.missing && tab.path === path));
+  if (tabs.some(tab => !tab)) return false;
+  state.split = {axis: split.axis, ids: tabs.map(tab => tab.id)};
+  return true;
 }

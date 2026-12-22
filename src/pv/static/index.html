@@ -5,6 +5,7 @@
   <title>Parquet-Viewer</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="schema.css">
+  <link rel="stylesheet" href="split.css">
 </head>
 <body>
   <div id="app">
@@ -43,6 +44,7 @@
             <option value="16384">16384</option>
           </select>
         </label>
+        <button class="ctl" id="btn-split" hidden title="Split view">Split…</button>
         <button class="ctl" id="btn-reset" title="Reset column order, widths and sorting">Reset view</button>
       </div>
     </header>
@@ -53,6 +55,7 @@
         <div><b>Drop Parquet, CSV, TSV or PSV files or folders here</b> to open them in tabs</div>
         <div class="hint">or press <b>Ctrl+O</b> — data streams on demand, nothing is loaded in full</div>
       </div>
+      <div id="split-drop" aria-hidden="true" hidden></div>
     </main>
 
     <footer id="statusbar">
@@ -82,9 +85,11 @@
   <script src="inspect.js"></script>
   <script src="session.js"></script>
   <script src="compare.js"></script>
+  <script src="schema_sources.js"></script>
   <script src="schema.js"></script>
   <script src="mini_stats.js"></script>
   <script src="appearance.js"></script>
+  <script src="split.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

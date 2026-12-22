@@ -48,7 +48,7 @@ const context = vm.createContext({
   window, document, setTimeout, clearTimeout, Option: Element, ResizeObserver: class {observe() {}},
   requestAnimationFrame: setImmediate, navigator: {clipboard: {writeText: async v => {copied = v;}}},
 });
-for (const name of ["tools", "inspect", "session", "compare", "schema", "mini_stats", "appearance", "app"]) {
+for (const name of ["tools", "inspect", "session", "compare", "schema_sources", "schema", "mini_stats", "appearance", "split", "app"]) {
   vm.runInContext(fs.readFileSync("src/pv/static/" + name + ".js", "utf8"), context);
 }
 
@@ -58,6 +58,7 @@ async function run() {
   const [current, earlier] = window.pv.state.tabs;
   assert.deepEqual(saved, ["current.pq", "earlier.pq"]);
   assert.equal(earlier.grid, undefined);
+  assert.equal(document.querySelector("#btn-split").hidden, false);
   assert.equal(current.grid.pageSize, 256);
   assert.deepEqual(settings.views["earlier.pq"], stored);
   assert.ok(requests.length && requests.every(r => r.tab === current.id));
@@ -223,6 +224,54 @@ async function run() {
   resolveStats({ok:true, stats:{field_41:{bins:[1]}}});
   await pending;
   assert.equal(grid.stats[41], undefined);
+  // The actual drag handlers place the second tab and preserve two distinct
+  // profile requests when both tables have the same column name.
+  const overlay = document.querySelector("#split-drop");
+  overlay.getBoundingClientRect = () => ({left:0, top:0, width:1000, height:600});
+  const dropEvent = {clientX:995, clientY:300, preventDefault() {},
+    target:{closest: () => null}, dataTransfer:{setData() {}}};
+  earlier.el.listeners.dragstart(dropEvent);
+  assert.equal(overlay.hidden, false);
+  document.listeners.dragover(dropEvent);
+  assert.equal(overlay.dataset.side, "right");
+  document.listeners.drop(dropEvent);
+  assert.equal(overlay.hidden, true);
+  assert.deepEqual(settings.split, {axis:"columns", paths:["current.pq", "earlier.pq"]});
+  const tabbar = document.querySelector("#tabbar");
+  assert.equal(tabbar.children.length, 1);
+  assert.equal(tabbar.children[0].children[0], current.el);
+  assert.equal(tabbar.children[0].children[2], earlier.el);
+  current.pane.listeners.pointerdown();
+  assert.equal(window.pv.activeTab(), current);
+  assert.ok(context.tabIsVisible(earlier.id));
+  grid.plot.columns = ["field_1"];
+  earlier.grid.plot.columns = ["field_1"];
+  const seriesCalls = [];
+  const profile = api.profile_column;
+  api.profile_column = async (id, name, full) => {
+    seriesCalls.push([id, name]);
+    return profile(id, name, full);
+  };
+  await context.openSchema(grid);
+  const splitSchema = document.body.children.at(-1);
+  const fields = splitSchema.descendants();
+  assert.ok(fields.some(node => node.textContent === "Left · current.pq"));
+  assert.ok(fields.some(node => node.textContent === "Right · earlier.pq"));
+  await fields.find(node => node.textContent === "Compare (2)").onclick();
+  assert.deepEqual(seriesCalls, [[current.id, "field_1"], [earlier.id, "field_1"]]);
+  assert.ok(splitSchema.descendants().some(node =>
+    node["aria-label"]?.includes("Left · current.pq / field_1, Right · earlier.pq / field_1")));
+  splitSchema.close();
+  assert.ok(context.restoreSplit({axis:"rows", paths:["earlier.pq", "current.pq"]}));
+  window.pv.activateTab(current.id);
+  assert.deepEqual(settings.split, {axis:"rows", paths:["earlier.pq", "current.pq"]});
+  api.set_filters = async () => ({ok:true, count:4});
+  context.resetView();
+  await tick();
+  assert.equal(window.pv.state.split, null);
+  assert.equal(settings.split, undefined);
+  assert.equal(tabbar.children.length, 2);
+  console.log("Tab drag placement, pane focus, split persistence, cross-table plots and reset passed");
   console.log("Deferred histograms, cache reuse, plot shortcut and stale results passed");
   console.log("Schema search, full and sampled charts, JSON copy and jump passed");
   console.log("Session restore, 10,000-column grid and copy checks passed");

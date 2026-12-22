@@ -50,7 +50,7 @@ function statsContent(grid, index) {
 }
 
 function visibleStatsBatch(grid) {
-  if (grid.closed || grid.restoring || grid.filtering || state.active !== grid.tab.id ||
+  if (grid.closed || grid.restoring || grid.filtering || !tabIsVisible(grid.tab.id) ||
       grid.rowCount == null || !grid.fetchRange || grid.statsFetching.size) return [];
   const [first, last] = grid._viewportAbsRange();
   const end = Math.min(last, grid.windowStart + grid.windowRowCount() - 1);

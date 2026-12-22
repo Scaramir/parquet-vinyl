@@ -66,7 +66,8 @@ def test_saved_views_survive_relaunch_and_out_of_order_workers(tmp_path):
             "plot": {"columns": ["x", "y"], "style": "violin", "coverage": "sample"}},
         paths[1]: {"sort": [{"column": "a", "descending": True}]},
     }
-    settings = {"views": views, "active": paths[1], "pageSize": 4096}
+    split = {"axis": "rows", "paths": paths[::-1]}
+    settings = {"views": views, "active": paths[1], "pageSize": 4096, "split": split}
     backend = Backend(session=store)
     assert backend.save_session(paths, settings, 5)
     assert backend.save_session(["stale"], {}, 4)
@@ -75,10 +76,13 @@ def test_saved_views_survive_relaunch_and_out_of_order_workers(tmp_path):
     assert restored["paths"] == paths
     assert restored["active"] == paths[1]
     assert restored["pageSize"] == 4096
+    assert restored["split"] == split
     clean = Backend(session=store, restore=False)
     assert not clean.get_session_state()["views"]
     assert clean.save_session([], {}, 6) is False
     assert store.load_state()["views"] == views
+    assert backend.save_session(paths[:1], settings, 6)
+    assert "split" not in store.load_state()
 
 
 def test_read_old_session_and_drop_closed_views(tmp_path):
