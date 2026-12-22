@@ -1,11 +1,4 @@
-"""Probe: 1M-row scroll-window cap + "next chunk" button + memory boundedness.
-
-Opens demo_data/big.parquet (3M rows), scrolls to the bottom of each scroll
-window, clicks "next chunk", and reports the Python process working set to
-confirm memory stays bounded (LRU window cache, nothing loaded in full).
-
-Usage: micromamba run -n pv python scripts/probe_chunk.py
-"""
+"""Check automatic scroll window shifts and memory on the 3M-row fixture."""
 
 from __future__ import annotations
 
@@ -100,9 +93,13 @@ def run(window) -> None:
     evaluate(window, f"{GRID}.viewport.scrollTop = {GRID}.windowRowCount() * 26 - {GRID}.viewport.clientHeight;")
     time.sleep(1.5)
     first = evaluate(window, f"{GRID}._viewportAbsRange()[0]")
-    step("bottom of window 0 reached", first > 999_000, f"top row ≈ {first:,}")
-    step("next-chunk button visible",
-         evaluate(window, f"!document.querySelector('.next-chunk').classList.contains('hidden')"))
+    step("bottom of window 0 reached", first > 999_000, f"top row about {first:,}")
+    step("window advanced automatically", evaluate(window, f"{GRID}.windowStart > 0"))
+    evaluate(window, f"{GRID}.viewport.scrollTop += 50 * 26")
+    step("scroll across first boundary", wait_for(window,
+         f"{GRID}.valueAt({first + 50}, 0) === {first + 50} && {GRID}._viewportAbsRange()[0] === {first + 50}"))
+    evaluate(window, f"{GRID}.viewport.scrollTop = 0")
+    step("reverse shift", wait_for(window, f"{GRID}.windowStart === 0"))
 
     # churn ~30 windows and check memory stays flat
     for i in range(30):
@@ -114,26 +111,14 @@ def run(window) -> None:
     step("cache eviction works", evaluate(window, f"{GRID}.windows.size <= 8"),
          f"windows={evaluate(window, f'{GRID}.windows.size')}")
 
-    # chunk 2
-    evaluate(window, "document.querySelector('.next-chunk').click()")
-    time.sleep(1.0)
-    ws = evaluate(window, f"{GRID}.windowStart")
-    step("next chunk advances windowStart", ws == 1_000_000, f"windowStart={ws:,}")
-    step("scroll reset on chunk jump", evaluate(window, f"{GRID}.viewport.scrollTop") == 0)
-
-    # chunk 3 (last): button must hide because 2M + 1M == rowCount
-    evaluate(window, "document.querySelector('.next-chunk').click()")
-    time.sleep(1.0)
-    ws = evaluate(window, f"{GRID}.windowStart")
-    step("second chunk jump", ws == 2_000_000, f"windowStart={ws:,}")
-    step("button hidden on last chunk",
-         evaluate(window, "document.querySelector('.next-chunk').classList.contains('hidden')"))
-
-    # rows still fetch correctly in the last chunk
-    evaluate(window, f"{GRID}.viewport.scrollTop = 500 * 26; {GRID}.render();")
-    time.sleep(1.0)
-    val = evaluate(window, f"{GRID}.valueAt(window.pv.state.tabs[0].grid._viewportAbsRange()[0], 0)")
-    step("data correct in last chunk", val == 2_000_500, f"first id={val}")
+    evaluate(window, f"{GRID}.goToRow(2999999)")
+    step("last row", wait_for(window, f"{GRID}.valueAt(2999999, 0) === 2999999"))
+    evaluate(window, f"{GRID}.viewport.scrollTop = 0")
+    step("reverse from final window", wait_for(window,
+         f"{GRID}.windowStart < 2000000 && {GRID}._viewportAbsRange()[0] === 2000000"))
+    evaluate(window, f"{GRID}.viewport.scrollTop -= 26")
+    step("row before boundary", wait_for(window,
+         f"{GRID}._viewportAbsRange()[0] === 1999999 && {GRID}.valueAt(1999999, 0) === 1999999"))
 
     print("CHUNK PROBE:", "PASS" if ok else "FAIL")
     window.destroy()

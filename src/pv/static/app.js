@@ -124,7 +124,6 @@ class Grid {
       <div class="grid-body">
         <div class="grid-viewport"><div class="grid-sizer"></div></div>
         <div class="grid-empty hidden">empty file (0 rows)</div>
-        <button class="next-chunk hidden" title="Continue scrolling past this window">⬇ next chunk</button>
       </div>
       <div class="filterbar"></div>`;
     this.headerWrap = $(".grid-headerwrap", this.el);
@@ -134,7 +133,6 @@ class Grid {
     this.viewport = $(".grid-viewport", this.el);
     this.sizer = $(".grid-sizer", this.el);
     this.emptyMsg = $(".grid-empty", this.el);
-    this.nextChunkBtn = $(".next-chunk", this.el);
     this.tab.pane.appendChild(this.el);
     this.renderHeader();
     mountTools(this);
@@ -179,7 +177,6 @@ class Grid {
       if (!cell) return;
       this.autoFitColumn(this.colOrder[Number(cell.dataset.display)]);
     });
-    this.nextChunkBtn.addEventListener("click", () => this._nextChunk());
   }
 
   /* ---------------------------------------------------------- loading */
@@ -474,6 +471,7 @@ class Grid {
 
   render() {
     if (this.closed || this.restoring || state.active !== this.tab.id) return;
+    this._shiftScrollWindow();
     this._syncFetchRange();  // may re-window columns; rows re-request below
     const [first, last] = this._viewportAbsRange();
     // Fetching/prefetching runs every frame; row DOM is only rebuilt when the
@@ -559,8 +557,6 @@ class Grid {
   _updateSizer() {
     this.sizer.style.height = `${this.windowRowCount() * ROW_H}px`;
     this.sizer.style.width = `${this.totalWidth()}px`;
-    const hasMore = this.rowCount !== null && this.windowStart + CAP_ROWS < this.rowCount;
-    this.nextChunkBtn.classList.toggle("hidden", !hasMore);
   }
 
   totalWidth() {
@@ -616,7 +612,6 @@ class Grid {
       hi = hi === null ? end : Math.max(hi, end);
     }
     if (lo !== null) bits.push(`rows ${fmt(lo)}–${fmt(hi)} loaded`);
-    if (this.windowStart > 0) bits.push(`scroll window from row ${fmt(this.windowStart)}`);
     $("#status-left").textContent = bits.join("  ·  ");
   }
 
@@ -848,12 +843,20 @@ class Grid {
 
   /* ------------------------------------------------------ navigation */
 
-  _nextChunk() {
-    this.windowStart += CAP_ROWS;
-    this.viewport.scrollTop = 0;
-    this._updateSizer();
-    this.render();
-    this._updateStatus();
+  _shiftScrollWindow() {
+    // Stay below the browser height limit. Move the origin and scroll offset
+    // together so even a partially visible row stays in the same position.
+    const maxStart = this.rowCount - CAP_ROWS;
+    if (maxStart <= 0) return;
+    const {scrollTop, clientHeight} = this.viewport;
+    const margin = 2 * clientHeight;
+    if (scrollTop > margin && scrollTop + clientHeight < CAP_ROWS * ROW_H - margin) return;
+    const first = this.windowStart + Math.floor(scrollTop / ROW_H);
+    const start = Math.max(0, Math.min(maxStart, first - CAP_ROWS / 2));
+    if (start === this.windowStart) return;
+    const delta = this.windowStart - start;
+    this.windowStart = start;
+    this.viewport.scrollTop = scrollTop + delta * ROW_H;
   }
 
   highlightColumn(index) {
@@ -877,7 +880,7 @@ class Grid {
       row = Math.max(0, Math.min(row, this.rowCount - 1));
     }
     if (row < this.windowStart || row >= this.windowStart + CAP_ROWS) {
-      this.windowStart = Math.max(0, row - Math.floor(CAP_ROWS / 4));
+      this.windowStart = Math.max(0, Math.min(this.rowCount - CAP_ROWS, row - CAP_ROWS / 2));
       this.viewport.scrollTop = 0;
       this._updateSizer();
     }

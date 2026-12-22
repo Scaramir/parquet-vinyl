@@ -60,6 +60,29 @@ def capture(window, name):
     stream.Dispose()
 
 
+def show_theme_split(window):
+    """Hold a WebView transition between two live themes for the grid shot."""
+    window.run_js("""
+        const splitStyle = document.createElement('style');
+        splitStyle.textContent = `
+          ::view-transition-old(root), ::view-transition-new(root) {
+            animation: none;
+            mix-blend-mode: normal;
+          }
+          ::view-transition-new(root) {
+            clip-path: polygon(70% 0, 100% 0, 100% 100%, 63.33% 100%);
+          }
+          ::view-transition-group(root) { animation-duration: 60s; }
+        `;
+        document.head.append(splitStyle);
+        appearance.restore('dark', 'teal');
+        window.themeSplit = document.startViewTransition(() => {
+            appearance.restore('light', 'teal');
+        });
+        window.themeSplit.ready.then(() => window.splitReady = true);
+    """)
+
+
 def shoot(window):
     def wait_for(expression):
         deadline = time.monotonic() + 20
@@ -78,7 +101,10 @@ def shoot(window):
     original = window.evaluate_js(viewport)
     window.resize(width, height + target - original)
     wait_for(f"{viewport} === {target}")
+    show_theme_split(window)
+    wait_for("window.splitReady")
     capture(window, "requests.png")
+    window.run_js("window.themeSplit.skipTransition(); appearance.restore('dark', 'rose')")
     window.resize(width, height)
     wait_for(f"{viewport} === {original}")
     window.run_js(f"""
@@ -110,7 +136,7 @@ def main():
 
         def run():
             try:
-                window.run_js("appearance.restore('dark', 'rose')")
+                window.run_js("appearance.restore('dark', 'teal')")
                 shoot(window)
                 complete.set()
             except Exception:

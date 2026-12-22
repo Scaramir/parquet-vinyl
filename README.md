@@ -71,13 +71,13 @@ Respond times for a small synthetic dataset:
 On **three million rows**, the desktop grid showed the category filter results
 in **27.8 ms** and scrolled to row 500,000 in **34.3 ms** (median of ten runs).
 
-| Interaction | Desktop median | Headless median |
-| :--- | ---: | ---: |
-| Apply `category = cat_7` · 60,000 matches | 27.8 ms | 13.5 ms |
-| Apply `id ≥ 1500000` · 1,500,000 matches | 35.6 ms | 19.1 ms |
-| Scroll 20 rows within cached data | 20.2 ms | 0.34 ms |
-| Scroll to row 500,000 outside the grid cache | 34.3 ms | 15.7 ms |
-| Scroll to match 40,001 with the category filter active | 41.9 ms | 23.5 ms |
+| Interaction                                            | Desktop median | Headless median |
+| :----------------------------------------------------- | -------------: | --------------: |
+| Apply `category = cat_7` · 60,000 matches              |        27.8 ms |         13.5 ms |
+| Apply `id ≥ 1500000` · 1,500,000 matches               |        35.6 ms |         19.1 ms |
+| Scroll 20 rows within cached data                      |        20.2 ms |         0.34 ms |
+| Scroll to row 500,000 outside the grid cache           |        34.3 ms |         15.7 ms |
+| Scroll to match 40,001 with the category filter active |        41.9 ms |         23.5 ms |
 
 Desktop timing starts when the grid applies a filter or changes its scroll
 position and includes the next animation frame after the viewport fills.
@@ -253,15 +253,16 @@ or use `pv --no-restore` to leave the saved session untouched.
 
 ## Resource limits
 
-- **CPU.** The launcher budgets half the available logical CPUs, rounded down
+- **CPU:** The launcher budgets half the available logical CPUs, rounded down
   to at least one. Windows and Linux use process affinity. On systems without
   affinity support, only Polars workers are capped.
-- **Memory.** The virtualized grid caches a few windows per tab. Unsorted
+- **Memory:** The virtualized grid caches a few windows per tab. Unsorted
   browsing can work with files larger than RAM. Global sorts may need
   substantial memory and temporary disk space. Deep filtered jumps can rescan
   earlier rows.
-- **Row indices.** The grid scrolls in chunks of one million rows. Use
-  `Ctrl+G` to jump across chunks. Counts and search positions depend on the
+- **Row indices:** Scroll continuously or use `Ctrl+G` to jump to a row.
+  The scrollbar tracks a moving window of up to one million rows.
+  Counts and search positions depend on the
   installed Polars index type, usually UInt32.
 
 ## Development
