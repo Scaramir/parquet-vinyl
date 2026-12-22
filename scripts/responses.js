@@ -48,9 +48,15 @@ async function measureResponses(repeat, headless = false) {
 
   async function filter(column, op, value, count, id) {
     const rules = [{ column, op, value }];
+    const start = performance.now();
     await timed("Apply " + column + " filter", async () => {
       if (!await grid.applyFilters(rules)) throw Error("Filter failed on " + column);
     }, () => grid.rowCount === count && ready(0, id));
+    // Keep the first visible result separate from the full background scan.
+    const label = column + " filter with full stats";
+    await until(() => grid.columns.every((_, i) => grid.stats[i]?.rows === count), label);
+    if (!headless) await frame();
+    (samples[label] ??= []).push(performance.now() - start);
   }
 
   await until(() => ready(0, 0) && !grid.inFlight, "first rows");

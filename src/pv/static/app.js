@@ -15,7 +15,6 @@ const MAX_WINDOWS = 6;          // LRU cap of cached windows per grid
 const PREFETCH_SCREENS = 2;     // prefetch distance in viewport heights
 const CAP_ROWS = 1_000_000;     // rows per continuous scroll window
                                  // (Chromium caps element heights ~33.5M px)
-const AUTO_STATS_BYTES = 256 * 1024 ** 2;
 const MIN_COL_W = 48;
 const MAX_COL_W = 800;
 const DEFAULT_COL_W = 160;
@@ -79,7 +78,6 @@ class Grid {
     this.stats = {};          // source col idx -> {min,max,mean,median}
     this.statsFetching = new Set();
     this.statsGen = 0;
-    this.statsEnabled = false;
     this.statsTimer = null;
     this._m0 = 6;             // column margins of the fetch window
     this._m1 = 6;
@@ -142,15 +140,6 @@ class Grid {
     this.statsEl.addEventListener("click", event => {
       if (this.filtering || this.restoring) return;
       if (event.target.closest(".goto-row")) return showGotoModal();
-      if (event.target.closest(".full-stats")) {
-        this.statsEnabled = true;
-        this.statsGen++;
-        this.stats = {};
-        this.statsFetching.clear();
-        this.renderStats();
-        scheduleStats(this);
-        return;
-      }
       const button = event.target.closest("[data-plot]");
       if (button) openSchema(this, Number(button.dataset.plot));
     });
@@ -632,7 +621,6 @@ class Grid {
       this.emptyMsg.textContent = payload.length ? "No rows match these filters" : "Empty dataset";
       this.windowStart = 0;
       this.statsGen++;
-      this.statsEnabled = false;
       this.stats = {};
       this.statsFetching.clear();
       this._invalidateData();
@@ -659,7 +647,7 @@ class Grid {
   /* -------------------------------------------------- stats summary row */
 
   renderStats() {
-    let html = `<div class="numhead" style="width:${NUM_W}px">${statsHeading(this)}</div>`;
+    let html = `<div class="numhead" style="width:${NUM_W}px">${statsHeading()}</div>`;
     for (const index of this.colOrder) {
       const {body, title} = statsContent(this, index);
       const cls = this.stats[index] ? "scell" : "scell loading";

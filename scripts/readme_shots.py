@@ -94,6 +94,7 @@ def shoot(window):
         raise TimeoutError(expression)
 
     wait_for("document.querySelectorAll('.mini-hist').length >= 4")
+    wait_for("window.pv.activeTab().grid.stats[0]?.rows === 2000000")
     # Fit five complete rows while preserving the toolbar and column summaries.
     width, height = window.width, window.height
     viewport = "document.querySelector('.grid-viewport').clientHeight"

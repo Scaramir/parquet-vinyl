@@ -64,9 +64,7 @@ async function run() {
   const grid = current.grid;
   assert.equal(grid.valueAt(0, 0), "field_0");
   assert.match(grid.statsEl.innerHTML, /class="numhead"[^>]*><button class="goto-row"/);
-  const large = {rowCount: 2e6, totalRows: 2e6, info: {}};
-  assert.match(context.statsHeading(large), /Go to row….*First .*Full stats/);
-  assert.doesNotMatch(context.statsHeading({...large, statsEnabled:true}), /Full stats/);
+  assert.doesNotMatch(grid.statsEl.innerHTML, /Full stats|First 8,192/);
   grid.statsEl.listeners.click({target: {closest: selector => selector === ".goto-row"}});
   assert.equal(document.querySelector("#modal-input").value, String(Math.floor(grid.rowCount / 2)));
   assert.doesNotMatch(grid.statsEl.innerHTML, /1 missing · 25%/);
@@ -210,9 +208,14 @@ async function run() {
   assert.equal(grid.plot.field, "field_41");
   assert.ok(document.body.children.at(-1).descendants().some(n =>
     n["aria-label"]?.includes("Relative density")));
-  assert.ok(context.previewStats({rowCount:3000000, totalRows:3000000, statsEnabled:false}));
+  grid.totalRows = 3000000;
+  grid.rowCount = 1500000;
+  grid.info.size = 500000000;
   let resolveStats;
-  api.column_stats = () => new Promise(resolve => { resolveStats = resolve; });
+  api.column_stats = (_, cols, preview) => {
+    assert.equal(preview, false);
+    return new Promise(resolve => { resolveStats = resolve; });
+  };
   const pending = context.fetchStats(grid, [41]);
   grid.statsGen++;
   grid.statsFetching.clear();

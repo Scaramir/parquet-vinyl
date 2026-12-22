@@ -1,18 +1,9 @@
 "use strict";
 
-const STATS_PREVIEW_ROWS = 8192;
 const STATS_BATCH = 8;
 
-function previewStats(grid) {
-  return !grid.statsEnabled && grid.rowCount > STATS_PREVIEW_ROWS &&
-    (grid.totalRows > CAP_ROWS || grid.info.size > AUTO_STATS_BYTES);
-}
-
-function statsHeading(grid) {
-  const jump = '<button class="goto-row" title="Go to row (Ctrl+G)" aria-keyshortcuts="Control+G">Go to row…</button>';
-  if (!previewStats(grid)) return jump;
-  return jump + '<span>First ' + fmt(STATS_PREVIEW_ROWS) + '</span>' +
-    '<button class="full-stats" title="Calculate statistics over all filtered rows">Full stats</button>';
+function statsHeading() {
+  return '<button class="goto-row" title="Go to row (Ctrl+G)" aria-keyshortcuts="Control+G">Go to row…</button>';
 }
 
 function miniHistogram(stats, index, name) {
@@ -39,7 +30,6 @@ function statsContent(grid, index) {
   const histogram = miniHistogram(stats, index, column.name);
   const title = [
     summaryTooltip(column, stats, rows),
-    rows < grid.rowCount ? "First " + fmt(rows) + " matching rows in source order" : "",
     histogram ? fmt(stats.bins.reduce((a, b) => a + b, 0)) +
       " finite values · click histogram to plot" : "",
   ].filter(Boolean).join("\n");
@@ -81,11 +71,10 @@ function scheduleStats(grid) {
 
 async function fetchStats(grid, batch) {
   const gen = grid.statsGen;
-  const preview = previewStats(grid);
   const names = batch.map(i => grid.columns[i]);
   batch.forEach(i => grid.statsFetching.add(i));
   try {
-    const res = await api().column_stats(grid.tab.id, names, preview);
+    const res = await api().column_stats(grid.tab.id, names, false);
     if (grid.closed || gen !== grid.statsGen) return;
     if (!res.ok) throw Error(res.error);
     for (const i of batch) {
@@ -97,8 +86,6 @@ async function fetchStats(grid, batch) {
     const cells = grid.statsEl.children;
     if (!cells.length) grid.renderStats();
     else {
-      const heading = statsHeading(grid);
-      if (cells[0].innerHTML !== heading) cells[0].innerHTML = heading;
       for (const i of batch) {
         const cell = cells[grid.colOrder.indexOf(i) + 1];
         const {body, title} = statsContent(grid, i);

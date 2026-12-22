@@ -19,7 +19,7 @@ Source files stay read-only.
 
 ![Parquet-Viewer showing two million synthetic requests with latency histograms and missing payload values](docs/requests.png)
 
-*Two million synthetic requests. The grid previews the first 8,192 rows for column statistics.*
+*Five rows shown. Column statistics and histograms cover all two million synthetic requests.*
 
 ## Quick start
 
@@ -66,23 +66,26 @@ pv --no-restore events.tsv     # leave your saved session untouched
 ```
 
 ## Performance
-Respond times for a small synthetic dataset:  
 
-On **three million rows**, the desktop grid showed the category filter results
-in **27.8 ms** and scrolled to row 500,000 in **34.3 ms** (median of ten runs).
+On **three million rows**, the desktop grid showed the first rows and counted
+60,000 category matches in **33.3 ms**. All five column summaries and their
+histograms were ready **167.2 ms** after applying the filter.
 
-| Interaction                                            | Desktop median | Headless median |
-| :----------------------------------------------------- | -------------: | --------------: |
-| Apply `category = cat_7` · 60,000 matches              |        27.8 ms |         13.5 ms |
-| Apply `id ≥ 1500000` · 1,500,000 matches               |        35.6 ms |         19.1 ms |
-| Scroll 20 rows within cached data                      |        20.2 ms |         0.34 ms |
-| Scroll to row 500,000 outside the grid cache           |        34.3 ms |         15.7 ms |
-| Scroll to match 40,001 with the category filter active |        41.9 ms |         23.5 ms |
+| Interaction | Desktop median | Headless median |
+| :--- | ---: | ---: |
+| Apply `category = cat_7` · first results | 33.3 ms | 13.46 ms |
+| Same filter · statistics for 60,000 matches | 167.2 ms | 140.03 ms |
+| Apply `id ≥ 1500000` · first results | 66.55 ms | 19.92 ms |
+| Same filter · statistics for 1,500,000 matches | 199.7 ms | 103.59 ms |
+| Scroll 20 rows within cached data | 47.1 ms | 0.37 ms |
+| Scroll to row 500,000 outside the grid cache | 58.35 ms | 17.14 ms |
+| Scroll to match 40,001 with the category filter active | 66.7 ms | 24.67 ms |
 
-Desktop timing starts when the grid applies a filter or changes its scroll
-position and includes the next animation frame after the viewport fills.
-Filtering includes counting matches. Headless timing ends at populated HTML
-using a simulated DOM and a local JSON pipe. Each scroll is a single movement.
+Both filter timings start when the filter is applied. First results include the
+match count and the visible rows. Statistics timings include the delay before
+background work starts. Desktop measurements include the next animation frame
+after each result appears. Headless measurements use a simulated DOM and a
+local JSON pipe. Each scroll is a single movement.
 
 <details>
 <summary><strong>Reproduce the desktop and headless measurements</strong></summary>
@@ -173,10 +176,10 @@ flat data. Both include all columns in source order and protect existing files.
 Use *is null* for strict null checks. Empty strings, the text `"NaN"` and
 infinities count as present. Numeric summaries and plots exclude non-finite values.
 
-For sources over one million rows or 256 MiB, the initial summary covers the
-**first 8,192 matching rows** in source order. Ordered data can skew this
-preview. **Full stats** includes all matching rows. The summary median is exact
-through 100,000 rows. **≈** marks an estimate.
+Column statistics and histograms cover **all rows matching the active filters**.
+The grid loads visible rows first, then calculates summaries in the background
+as columns come into view. The summary median is exact through 100,000 rows.
+Above that, **≈** marks a streaming estimate based on all matching rows.
 
 <details>
 <summary><strong>Histograms, density curves and violin plots</strong></summary>
