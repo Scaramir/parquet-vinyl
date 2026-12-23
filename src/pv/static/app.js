@@ -1,6 +1,6 @@
 "use strict";
 
-/* Parquet-Viewer frontend.
+/* Parquet-Vinyl frontend.
  *
  * The UI owns all presentation state: tabs, sort order, column order and a
  * cache of row *windows* fetched on demand from the Python/Polars backend.
@@ -14,7 +14,7 @@ const OVERSCAN = 6;             // extra rows rendered above/below viewport
 const MAX_WINDOWS = 6;          // LRU cap of cached windows per grid
 const PREFETCH_SCREENS = 2;     // prefetch distance in viewport heights
 const CAP_ROWS = 1_000_000;     // rows per continuous scroll window
-                                 // (Chromium caps element heights ~33.5M px)
+// (Chromium caps element heights ~33.5M px)
 const MIN_COL_W = 48;
 const MAX_COL_W = 800;
 const DEFAULT_COL_W = 160;
@@ -311,7 +311,7 @@ class Grid {
         if (v1 > c1 - H) n1 = Math.min(last, c1 + stepR);
         if (v0 < c0 + H) n0 = Math.max(0, c0 - stepL);
         if (v0 < n0 || v1 > n1 || n1 - n0 + 1 > 40 ||
-            this._rangePixels(n0, n1) > this.viewport.clientWidth * 6) {
+          this._rangePixels(n0, n1) > this.viewport.clientWidth * 6) {
           [n0, n1] = this._marginWindow(v0, v1, last);  // too wide: re-window
         }
         if (n0 !== c0 || n1 !== c1) {
@@ -441,10 +441,10 @@ class Grid {
     }
     const keep = new Set();
     for (const e of cur.filter((x) => !x.outside)
-        .sort((a, b) => a.dist - b.dist).slice(0, MAX_WINDOWS)) keep.add(e.key);
+      .sort((a, b) => a.dist - b.dist).slice(0, MAX_WINDOWS)) keep.add(e.key);
     // keep a couple of older column ranges so scrolling back stays instant
     for (const e of other.filter((x) => !x.outside)
-        .sort((a, b) => a.dist - b.dist).slice(0, 2)) keep.add(e.key);
+      .sort((a, b) => a.dist - b.dist).slice(0, 2)) keep.add(e.key);
     for (const key of [...this.windows.keys()]) {
       if (!keep.has(key)) this.windows.delete(key);
     }
@@ -650,7 +650,7 @@ class Grid {
   renderStats() {
     let html = `<div class="numhead" style="width:${NUM_W}px">${statsHeading()}</div>`;
     for (const index of this.colOrder) {
-      const {body, title} = statsContent(this, index);
+      const { body, title } = statsContent(this, index);
       const cls = this.stats[index] ? "scell" : "scell loading";
       html += `<div class="${cls}" style="width:${this.colWidths[index]}px" ` +
         `title="${escapeHtml(title)}">${body}</div>`;
@@ -837,7 +837,7 @@ class Grid {
     // together so even a partially visible row stays in the same position.
     const maxStart = this.rowCount - CAP_ROWS;
     if (maxStart <= 0) return;
-    const {scrollTop, clientHeight} = this.viewport;
+    const { scrollTop, clientHeight } = this.viewport;
     const margin = 2 * clientHeight;
     if (scrollTop > margin && scrollTop + clientHeight < CAP_ROWS * ROW_H - margin) return;
     const first = this.windowStart + Math.floor(scrollTop / ROW_H);

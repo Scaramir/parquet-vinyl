@@ -1,5 +1,5 @@
 [project]
-name = "Parquet-Viewer"
+name = "Parquet-Vinyl"
 version = "0.1.0"
 description = "Fast, memory-friendly Parquet and delimited file viewer using Polars lazy streaming + pywebview"
 readme = "README.md"

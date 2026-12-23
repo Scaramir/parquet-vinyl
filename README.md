@@ -1,4 +1,4 @@
-<h1 align="center"><img src="docs/title.svg" width="344" height="48" alt="Parquet-Viewer"></h1>
+<h1 align="center"><img src="docs/title.svg" width="344" height="48" alt="Parquet-Vinyl"></h1>
 
 <p align="center">
   Inspect large files, compare distributions and export matching rows from a lightweight desktop app.<br>
@@ -13,11 +13,11 @@
   <a href="#performance">Performance</a>
 </p>
 
-**Parquet-Viewer** (`pv`) reads the rows and columns you need with [Polars](https://pola.rs).
+**Parquet-Vinyl** (`pv`) reads the rows and columns you need with [Polars](https://pola.rs).
 The grid displays data first, then fills in statistics and histograms as you browse.
 Source files stay read-only.
 
-![Parquet-Viewer showing two million synthetic requests with latency histograms and missing payload values](docs/requests.png)
+![Parquet-Vinyl showing two million synthetic requests with latency histograms and missing payload values](docs/requests.png)
 
 *Five rows shown. Column statistics and histograms cover all two million synthetic requests.*
 
@@ -72,7 +72,7 @@ pv --no-restore events.tsv     # leave your saved session untouched
 | :---------- | :-------------------------------------------------------------------------------------------------------------------------- |
 | **Inspect** | Double-click a cell to inspect and copy its full cached value. Search nested schema fields by name or type.                 |
 | **Profile** | Check missing values, min, max, mean and median. Click a histogram to open a density or violin plot.                        |
-| **Compare** | View two tables side by side or stacked. Plot numeric fields from either dataset on a shared axis. |
+| **Compare** | View two tables side by side or stacked. Plot numeric fields from either dataset on a shared axis.                          |
 | **Find**    | Jump between matching rows or column names. Match totals load in the background.                                            |
 | **Filter**  | Combine conditions and nested groups with AND, OR, XOR, Exactly one and NOT.                                                |
 | **Export**  | Stream matching rows in the current sort order to Parquet or CSV. Copy the schema as JSON or save a standalone HTML report. |
@@ -295,11 +295,11 @@ desktop UI and installs the `pv` command.
 
 Measured in the desktop app on a Parquet file with **three million rows**.
 
-| Interaction | Median |
-| :--- | ---: |
-| Filter and show the first matches | 33.3 ms |
+| Interaction                                 |   Median |
+| :------------------------------------------ | -------: |
+| Filter and show the first matches           |  33.3 ms |
 | Filter and finish all five column summaries | 167.2 ms |
-| Scroll to row 500,000 | 58.4 ms |
+| Scroll to row 500,000                       |  58.4 ms |
 
 Both filter timings start when the category filter is applied and cover
 60,000 matching rows. The first includes counting matches and displaying
@@ -336,4 +336,4 @@ backend budget, Python 3.14.11, Polars 2.2.0 and Node.js 22.22.3.
 
 ## License
 
-Parquet-Viewer is distributed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE).
+Parquet-Vinyl is distributed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE).

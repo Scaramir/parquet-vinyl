@@ -1,4 +1,4 @@
-"""Parquet-Viewer (pv) — a lightweight viewer for Parquet and delimited files.
+"""Parquet-Vinyl (pv) — a lightweight viewer for Parquet and delimited files.
 
 Stack: Polars (lazy API, streaming engine) + pywebview (native window with
 a modern HTML/JS UI).
@@ -15,7 +15,7 @@ import os
 
 from .cpu import CPU_LIMIT
 
-APP_NAME = "Parquet-Viewer"
+APP_NAME = "Parquet-Vinyl"
 __version__ = "0.1.0"
 
 MAX_POLARS_THREADS = CPU_LIMIT
